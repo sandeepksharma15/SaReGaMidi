@@ -6,7 +6,7 @@ Import scans, generate an offline draft, and review the editable Devanagari scor
 
 ![SaReGaMidi’s transcription workspace with the composition scan beside the editable Devanagari score](docs/images/saregamidi-transcription.png)
 
-[Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases/tag/v0.1.0-alpha.1) for the self-contained ZIP, checksum and release notes.
+[Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases/tag/v0.1.0-alpha.2) for the self-contained ZIP, checksum and release notes.
 
 ## Run the shell
 
