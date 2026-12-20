@@ -1,8 +1,12 @@
 # SaReGaMidi
 
-SaReGaMidi is a Windows desktop project for bringing printed Bhatkhande notation into a DAW as separate melody and theka MIDI tracks. Mixcraft is the first DAW targeted.
+SaReGaMidi is a Windows desktop project for bringing printed Bhatkhande notation into a DAW as separate melody, theka, chords and bass MIDI tracks. Mixcraft is the first DAW targeted.
 
-The desktop shell, music library, and source image importer are in place.
+Import scans, generate an offline draft, and review the editable Devanagari score alongside the source before exporting MIDI.
+
+![SaReGaMidi’s transcription workspace with the composition scan beside the editable Devanagari score](docs/images/saregamidi-transcription.png)
+
+[Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases/tag/v0.1.0-alpha.1) for the self-contained ZIP, checksum and release notes.
 
 ## Run the shell
 
