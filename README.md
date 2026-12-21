@@ -6,7 +6,7 @@ Import scans, generate an offline draft, and review the editable Devanagari scor
 
 ![SaReGaMidi’s transcription workspace with the composition scan beside the editable Devanagari score](docs/images/saregamidi-transcription.png)
 
-[Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases/tag/v0.1.0-alpha.1) for the self-contained ZIP, checksum and release notes.
+[Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases) for the self-contained ZIP, checksum and release notes.
 
 ## Run the shell
 
@@ -25,7 +25,9 @@ The draft opens in the same notation editor used by scanned scores. Play the ori
 
 The app uses the original recording to look for steady local pulses and splits the melody when it detects a sustained tempo change. Playback and MIDI use the detected BPM of each section. Review the tempo markings against the source, especially where a performer changes subdivisions (layakari). Recordings without enough regular pulse use the 90-maatra-per-minute editing grid. Mixed-recording MIDI has separate Melody, Drums, Other Instruments and Bass tracks. Bass and Other Instruments follow the detected dominant pitch in their respective stems, and drum transients map to General MIDI kick, snare or hi-hat. Review the results against the separated audio. The Other Instruments track combines the accompaniment and represents one pitched line. Solo and previously saved melody-only imports export the melody track. Automatic taal and lyric transcription are outside this workflow. Scanned-score MIDI retains its separate melody, theka, chords and bass tracks. **Export PDF** saves the current rendered notation for either source.
 
-### Prepare the local stem models
+Windows ZIPs produced by the offline alpha release workflow include all four models. Extract the full ZIP and keep its `Models/` folder beside `SaReGaMidi.UI.exe`.
+
+### Prepare the local stem models for a source build
 
 Use the SaReGaMidi Demucs model backup or the actual Git LFS assets originally stored under `src/SaNiDhaPa.AI/Models/Demucs/`. Copy `htdemucs_ft_vocals.onnx`, `htdemucs_ft_drums.onnx`, `htdemucs_ft_bass.onnx`, and `htdemucs_ft_other.onnx` to `src/SaReGaMidi.UI/Models/` before building or publishing. If the models are stored separately, select their local folder when prompted. The model backup includes SHA-256 checksums for verification. All import and export processing runs on the machine.
 
@@ -62,3 +64,7 @@ For an EXE comparison, rerun the benchmark with `SAREGAMIDI_TESSERACT` set to th
 - [Development plan](docs/development/DEVELOPMENT_PLAN.md)
 - [Coding style](docs/development/CODING_STYLE.md)
 - [Project memory](docs/development/PROJECT_MEMORY.md)
+
+### Publish an offline Windows alpha
+
+In SaReGaMidi's GitHub repository, add an Actions secret named `DEMUCS_READ_TOKEN` with repository contents read access to the private SaNiDhaPa repository. In **Actions → Windows alpha release → Run workflow**, select `main` and enter a new tag such as `v0.1.0-alpha.3`. The workflow fetches the pinned model files and checks all four SHA-256 digests before publishing and again inside the ZIP. Model access is needed only by the release runner.

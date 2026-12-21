@@ -1,38 +1,92 @@
 name: Windows alpha release
 on:
-  push:
-    branches: [release/v0.1.0-alpha.1]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New prerelease tag, for example v0.1.0-alpha.3'
+        required: true
+        type: string
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/release/v0.1.0-alpha.1'
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
     env:
-      TAG: v0.1.0-alpha.1
+      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release inputs
+        shell: pwsh
+        env:
+          DEMUCS_READ_TOKEN: ${{ secrets.DEMUCS_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+-alpha\.\d+$') {
+            throw "Enter a new alpha tag such as v0.1.0-alpha.3."
+          }
+          if (-not $env:DEMUCS_READ_TOKEN) {
+            throw "Set the DEMUCS_READ_TOKEN repository secret with read access to SaNiDhaPa."
+          }
+          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$env:TAG" --jq '.[].ref'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($refs -contains "refs/tags/$env:TAG") {
+            throw "Tag $env:TAG already exists. Supply a new tag."
+          }
+      - name: Check out the pinned Demucs models
+        uses: actions/checkout@v4
+        with:
+          repository: sandeepksharma15/SaNiDhaPa
+          ref: a6ff54173964e9ea9f4a9bb23e63dab5dd990c3a
+          token: ${{ secrets.DEMUCS_READ_TOKEN }}
+          lfs: true
+          persist-credentials: false
+          path: demucs-source
+      - name: Stage and verify Demucs models
+        shell: pwsh
+        run: |
+          $source = 'demucs-source/src/SaNiDhaPa.AI/Models/Demucs'
+          $models = 'src/SaReGaMidi.UI/Models'
+          New-Item -ItemType Directory -Force -Path $models | Out-Null
+          foreach ($stem in 'vocals','drums','bass','other') {
+            $name = "htdemucs_ft_$stem.onnx"
+            Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $models $name)
+          }
+          ./.github/scripts/Test-DemucsModels.ps1 -Path $models
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
       - name: Test
         run: dotnet run -c Release --project tests/SaReGaMidi.Recognition.Tests
-      - name: Package Windows x64
+      - name: Package and verify Windows x64 ZIP
         shell: pwsh
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'SaReGaMidi'
-          dotnet publish src/SaReGaMidi.UI -c Release -r win-x64 --self-contained true -o $folder
+          $version = $env:TAG.Substring(1)
+          dotnet publish src/SaReGaMidi.UI -c Release -r win-x64 --self-contained true "-p:Version=$version" -o $folder
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($file in 'SaReGaMidi.UI.exe','coreclr.dll','PresentationFramework.dll','tesseract55.dll','leptonica-1.87.0.dll','tessdata/hin.traineddata','tessdata/LICENSE','licenses/tesseract.txt') {
             if (!(Test-Path (Join-Path $folder $file))) { throw "Package is missing $file" }
           }
-          Copy-Item "docs/release-notes/$env:TAG.md" "$folder/README.md"
+          $notes = "docs/release-notes/$env:TAG.md"
+          if (-not (Test-Path -LiteralPath $notes)) { $notes = 'README.md' }
+          Copy-Item -LiteralPath $notes -Destination "$folder/README.md"
           $zip = "SaReGaMidi-$env:TAG-win-x64-self-contained.zip"
           Compress-Archive -Path "$folder/*" -DestinationPath $zip
+          ./.github/scripts/Test-DemucsModels.ps1 -Path $zip
           (Get-FileHash $zip).Hash.ToLowerInvariant() + "  $zip" | Set-Content SHA256SUMS.txt -Encoding ascii
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:TAG "SaReGaMidi-$env:TAG-win-x64-self-contained.zip" SHA256SUMS.txt --target $env:GITHUB_SHA --title "SaReGaMidi 0.1.0 Alpha 1" --notes-file "docs/release-notes/$env:TAG.md" --prerelease
+        run: |
+          $notes = "docs/release-notes/$env:TAG.md"
+          $notesArgs = if (Test-Path -LiteralPath $notes) {
+            @('--notes-file', $notes)
+          } else {
+            @('--generate-notes', '--notes', 'The Windows x64 ZIP includes all four HT-Demucs models for offline stem separation.')
+          }
+          gh release create $env:TAG "SaReGaMidi-$env:TAG-win-x64-self-contained.zip" SHA256SUMS.txt --target $env:GITHUB_SHA --title "SaReGaMidi $env:TAG" --prerelease @notesArgs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
