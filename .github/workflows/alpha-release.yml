@@ -16,46 +16,26 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - name: Check release inputs
         shell: pwsh
         env:
-          DEMUCS_READ_TOKEN: ${{ secrets.DEMUCS_READ_TOKEN }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if ($env:TAG -cnotmatch '^v\d+\.\d+\.\d+-alpha\.\d+$') {
             throw "Enter a new alpha tag such as v0.1.0-alpha.3."
-          }
-          if (-not $env:DEMUCS_READ_TOKEN) {
-            throw "Set the DEMUCS_READ_TOKEN repository secret with read access to SaNiDhaPa."
           }
           $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$env:TAG" --jq '.[].ref'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($refs -contains "refs/tags/$env:TAG") {
             throw "Tag $env:TAG already exists. Supply a new tag."
           }
-      - name: Check out the pinned Demucs models
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          repository: sandeepksharma15/SaNiDhaPa
-          ref: a6ff54173964e9ea9f4a9bb23e63dab5dd990c3a
-          token: ${{ secrets.DEMUCS_READ_TOKEN }}
           lfs: true
           persist-credentials: false
-          path: demucs-source
-      - name: Stage and verify Demucs models
+      - name: Verify checked-out Demucs models
         shell: pwsh
-        run: |
-          $source = 'demucs-source/src/SaNiDhaPa.AI/Models/Demucs'
-          $models = 'src/SaReGaMidi.UI/Models'
-          New-Item -ItemType Directory -Force -Path $models | Out-Null
-          foreach ($stem in 'vocals','drums','bass','other') {
-            $name = "htdemucs_ft_$stem.onnx"
-            Copy-Item -LiteralPath (Join-Path $source $name) -Destination (Join-Path $models $name)
-          }
-          ./.github/scripts/Test-DemucsModels.ps1 -Path $models
+        run: ./.github/scripts/Test-DemucsModels.ps1 -Path src/SaReGaMidi.UI/Models
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'

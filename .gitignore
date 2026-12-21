@@ -424,6 +424,3 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
-
-# Local Git LFS model staged from SaNiDhaPa
-/src/SaReGaMidi.UI/Models/htdemucs_ft_*.onnx

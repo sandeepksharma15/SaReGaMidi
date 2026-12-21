@@ -52,4 +52,4 @@ Recording and scan imports converge at the same score file and notation editor. 
 
 Mixed recordings preserve separate vocal, drums, bass and other audio files. Save accompaniment events on the maatra containing their onset so MIDI export uses the same written passage and section tempo map as the melody. Bass and Other Instruments export dominant pitches, and the drum track maps transients to General MIDI percussion. Scan exports keep their generated accompaniment.
 
-Windows alpha releases are dispatched from main with a new alpha tag. The workflow copies the four Git LFS models from a pinned SaNiDhaPa commit using the read-only `DEMUCS_READ_TOKEN` repository secret. It verifies SHA-256 before building and again from the release ZIP. The packaged models make mixed-recording import work offline on first launch.
+Windows alpha releases are dispatched from main with a new alpha tag. The release checkout fetches the four HT-Demucs models from SaReGaMidi’s own Git LFS storage. It verifies SHA-256 before building and again from the release ZIP. The packaged models make mixed-recording import work offline on first launch.

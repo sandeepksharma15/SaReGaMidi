@@ -10,16 +10,18 @@ Import scans, generate an offline draft, and review the editable Devanagari scor
 
 ## Run the shell
 
-On Windows with the .NET 11 SDK installed, run these commands from the repository root.
+On Windows with the .NET 11 SDK and Git LFS installed, run these commands from the repository root.
 
 ```powershell
+git lfs install --local
+git lfs pull
 dotnet build SaReGaMidi.slnx
 dotnet run --project src/SaReGaMidi.UI
 ```
 
 ## Import a recording
 
-Choose **Import recording** and select a WAV, MP3, M4A, FLAC, or other file supported by Windows Media Foundation. For a solo recording or an isolated vocal, answer **No** to stem separation. For a mixed song, choose **Yes** to run all four SaNiDhaPa HT-Demucs specialists locally and save the separated audio with the workspace. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
+Choose **Import recording** and select a WAV, MP3, M4A, FLAC, or other file supported by Windows Media Foundation. For a solo recording or an isolated vocal, answer **No** to stem separation. For a mixed song, choose **Yes** to run all four HT-Demucs specialists locally and save the separated audio with the workspace. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
 
 The draft opens in the same notation editor used by scanned scores. Play the original recording or any available separated stem in the source pane as you review the swaras. Suggested meend, kan swar, and simple khatka patterns are editable. Possible andolan, gamak and vibrato appear as review cues when a sustained pitch oscillation is detected. Review the inferred Sa in **Analysis**. **Use as recording Sa** changes swara names while preserving their sounding pitches.
 
@@ -29,7 +31,7 @@ Windows ZIPs produced by the offline alpha release workflow include all four mod
 
 ### Prepare the local stem models for a source build
 
-Use the SaReGaMidi Demucs model backup or the actual Git LFS assets originally stored under `src/SaNiDhaPa.AI/Models/Demucs/`. Copy `htdemucs_ft_vocals.onnx`, `htdemucs_ft_drums.onnx`, `htdemucs_ft_bass.onnx`, and `htdemucs_ft_other.onnx` to `src/SaReGaMidi.UI/Models/` before building or publishing. If the models are stored separately, select their local folder when prompted. The model backup includes SHA-256 checksums for verification. All import and export processing runs on the machine.
+Git LFS downloads the four HT-Demucs models from this repository to `src/SaReGaMidi.UI/Models/`. The build places them beside the application. After syncing in Visual Studio, run `git lfs pull` in the repository if the models have not yet been downloaded, then rebuild. The first download is approximately 1.2 GiB. Mixed-recording import runs offline after that.
 
 ## Import composition pages
 
@@ -67,4 +69,4 @@ For an EXE comparison, rerun the benchmark with `SAREGAMIDI_TESSERACT` set to th
 
 ### Publish an offline Windows alpha
 
-In SaReGaMidi's GitHub repository, add an Actions secret named `DEMUCS_READ_TOKEN` with repository contents read access to the private SaNiDhaPa repository. In **Actions → Windows alpha release → Run workflow**, select `main` and enter a new tag such as `v0.1.0-alpha.3`. The workflow fetches the pinned model files and checks all four SHA-256 digests before publishing and again inside the ZIP. Model access is needed only by the release runner.
+In **Actions → Windows alpha release → Run workflow**, select `main` and enter a new tag such as `v0.1.0-alpha.3`. The release checkout includes the four Git LFS models from SaReGaMidi. The workflow checks their SHA-256 digests before building and again inside the ZIP.
