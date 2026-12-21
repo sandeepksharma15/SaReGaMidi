@@ -23,6 +23,7 @@ public partial class TranscriptionWindow : Window
     private bool _busy;
     private bool _canEdit;
     private bool _dirty;
+    private int? _recordingSa;
 
     #endregion
 
@@ -36,7 +37,26 @@ public partial class TranscriptionWindow : Window
 
         SourcePages.ItemsSource = workspace.Pages.Select((page, index) => $"{index + 1:D2}   {page.OriginalName}").ToArray();
         SourcePages.SelectedIndex = Math.Max(0, selectedPage);
-        TaalBox.ItemsSource = TaalCatalog.All;
+        TaalBox.ItemsSource = workspace.RecordingPath is null ? TaalCatalog.All
+            : TaalCatalog.All.Prepend(TaalCatalog.RecordingGrid);
+        if (workspace.RecordingPath is string recording)
+        {
+            SourcePages.Visibility = Visibility.Collapsed;
+            ScanScroll.Visibility = Visibility.Collapsed;
+            RecordingPanel.Visibility = Visibility.Visible;
+            RecordingTitle.Text = workspace.RecordingName;
+            SourceAudio.Source = new Uri(recording);
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "vocals.wav")))
+                IsolatedVocalBox.Visibility = Visibility.Visible;
+            ThekaBox.IsChecked = false;
+            ChordsBox.IsChecked = false;
+            BassBox.IsChecked = false;
+            ThekaBox.IsEnabled = false;
+            ChordsBox.IsEnabled = false;
+            BassBox.IsEnabled = false;
+            ShowChords.Visibility = Visibility.Collapsed;
+            ApplyRecordingSaButton.Visibility = Visibility.Visible;
+        }
         MaatraGrid.ItemsSource = _rows;
         AnalysisSa.ItemsSource = Enumerable.Range(48, 36).Select(note => Music.WesternNoteNames.Format(note)).ToArray();
         AnalysisSa.SelectedIndex = 61 - 48;
@@ -85,12 +105,13 @@ public partial class TranscriptionWindow : Window
                 DisplayScore(score);
 
             _canEdit = true;
-            GenerateDraftButton.Visibility = Visibility.Visible;
+            GenerateDraftButton.Visibility = _workspace.RecordingPath is null ? Visibility.Visible : Visibility.Collapsed;
             ReferenceButton.Visibility = score is null && RanjishHiSahiDraft.Matches(_workspace.Pages)
                 ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = score is null
                 ? "Choose a taal, then generate a draft or enter the first maatra."
-                : "Score loaded. Select a maatra to find its source page.";
+                : _workspace.RecordingPath is null ? "Score loaded. Select a maatra to find its source page."
+                    : "Review the estimated Sa, timing and ornaments against the recording.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or JsonException or FormatException)
@@ -103,6 +124,31 @@ public partial class TranscriptionWindow : Window
             UpdateActions();
         }
     }
+
+    private void IsolatedVocal_Click(object sender, RoutedEventArgs e)
+    {
+        string recording = _workspace.RecordingPath!;
+        SourceAudio.Stop();
+        SourceAudio.Source = new Uri(IsolatedVocalBox.IsChecked == true
+            ? Path.Combine(Path.GetDirectoryName(recording)!, "vocals.wav") : recording);
+    }
+
+    private void PlaySource_Click(object sender, RoutedEventArgs e)
+    {
+        _playbackCancellation?.Cancel();
+        SourceAudio.Play();
+    }
+
+    private void PauseSource_Click(object sender, RoutedEventArgs e) => SourceAudio.Pause();
+
+    private void RestartSource_Click(object sender, RoutedEventArgs e)
+    {
+        SourceAudio.Stop();
+        PlaySource_Click(sender, e);
+    }
+
+    private void SourceAudio_MediaFailed(object sender, ExceptionRoutedEventArgs e)
+        => StatusText.Text = $"Could not play the source recording. {e.ErrorException.Message}";
 
     private void Reference_Click(object sender, RoutedEventArgs e)
     {
@@ -195,6 +241,15 @@ public partial class TranscriptionWindow : Window
             score = RanjishHiSahiDraft.RestoreBorrowedPickup(
                 RanjishHiSahiDraft.RestorePrintedLines(RanjishHiSahiDraft.RestorePasses(score)));
 
+        if (score.RecordingSa is int sa)
+        {
+            _sa = sa;
+            _recordingSa = sa;
+            AnalysisSa.SelectedIndex = sa - 48;
+        }
+        if (score.RecordingTempo is int tempo)
+            _tempo = tempo;
+
         _passes.Clear();
         TitleBox.Text = score.Title;
         TaalBox.SelectedItem = TaalCatalog.FindByName(score.TaalName);
@@ -210,6 +265,7 @@ public partial class TranscriptionWindow : Window
                     SourcePage = maatra.SourcePage,
                     Section = RanjishHiSahiDraft.DisplaySectionName(section.Name),
                     StartBeat = startBeat,
+                    RecordingBpm = section.RecordingBpm,
                     Swaras = maatra.Swaras.Count == 0 ? string.Empty : MaatraNotation.Format(maatra.Swaras),
                     IsBlank = maatra.Swaras.Count == 0,
                     BorrowedFrom = maatra.BorrowedFrom is int source ? _rows[source] : null,
@@ -254,7 +310,7 @@ public partial class TranscriptionWindow : Window
 
                 currentName = sectionName;
                 maatras = [];
-                sections.Add(new ScoreSection(sectionName, startBeat, maatras.AsReadOnly()));
+                sections.Add(new ScoreSection(sectionName, startBeat, maatras.AsReadOnly()) { RecordingBpm = row.RecordingBpm });
             }
 
             try
@@ -278,6 +334,8 @@ public partial class TranscriptionWindow : Window
 
         return new CompositionScore(TitleBox.Text.Trim(), taal.Name, sections.AsReadOnly())
         {
+            RecordingSa = _recordingSa,
+            RecordingTempo = _workspace.RecordingPath is null ? null : _tempo,
             Passes = _passes.Select(pass =>
             {
                 int start = _rows.IndexOf(pass.First);
@@ -303,6 +361,7 @@ public partial class TranscriptionWindow : Window
         {
             SourcePage = SourcePages.SelectedIndex + 1,
             Section = neighbor?.Section ?? string.Empty,
+            RecordingBpm = neighbor?.RecordingBpm,
             StartsPrintedLine = index < _rows.Count ? neighbor?.StartsPrintedLine : null,
             StartBeat = neighbor is null ? 1 : index < _rows.Count ? neighbor.StartBeat : null
         };
@@ -447,6 +506,7 @@ public partial class TranscriptionWindow : Window
             : _rows.Count > 0 ? "_Regenerate draft" : "_Generate draft";
         ReferenceButton.IsEnabled = _canEdit && !_busy;
         ExportButton.IsEnabled = _canEdit && !_busy && _rows.Count > 0;
+        PdfButton.IsEnabled = ExportButton.IsEnabled;
         SaveButton.IsEnabled = _canEdit && !_busy;
     }
 

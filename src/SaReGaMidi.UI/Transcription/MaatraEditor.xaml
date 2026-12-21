@@ -187,7 +187,7 @@
                                              ToolTip="Set on the first maatra of a section" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <Label Content="Source _page" Target="{Binding ElementName=PageBox}" Padding="0,0,0,4" />
+                                    <Label x:Name="PageLabel" Content="Source _page" Target="{Binding ElementName=PageBox}" Padding="0,0,0,4" />
                                     <ComboBox x:Name="PageBox" MinHeight="35" />
                                 </StackPanel>
                             </Grid>

@@ -86,6 +86,9 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
             throw new InvalidDataException("Enter a title, choose a taal, and enter at least one maatra.");
         }
 
+        if (score.RecordingSa is < 48 or > 83 || score.RecordingTempo is < 20 or > 400)
+            throw new InvalidDataException("The recording score has an invalid Sa or tempo.");
+
         foreach (ScoreSection section in score.Sections)
         {
             if (section is null || string.IsNullOrWhiteSpace(section.Name) || section.StartBeat < 1
@@ -94,9 +97,13 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
                 throw new InvalidDataException($"Each section needs a name, a start beat from 1 to {taal.MaatraCount}, and at least one maatra.");
             }
 
+            if (section.RecordingBpm is double bpm && (!double.IsFinite(bpm) || bpm is < 20 or > 400
+                || score.RecordingSa is null))
+                throw new InvalidDataException("A recording tempo must be between 20 and 400 maatras per minute.");
+
             foreach (ScoreMaatra maatra in section.Maatras)
             {
-                if (maatra is null || maatra.SourcePage < 1 || maatra.SourcePage > pageCount
+                if (maatra is null || maatra.SourcePage < (pageCount == 0 ? 0 : 1) || maatra.SourcePage > pageCount
                     || maatra.Swaras is null || maatra.Lyrics is null || maatra.Annotation is null)
                 {
                     throw new InvalidDataException($"Each maatra needs a valid reference to source pages 1 to {pageCount}.");

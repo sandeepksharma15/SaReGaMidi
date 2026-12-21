@@ -13,6 +13,8 @@ public sealed class TranscriptionRow : INotifyPropertyChanged
 
     public int? StartBeat { get; set; }
 
+    internal double? RecordingBpm { get; set; }
+
     public string Beat
     {
         get => _beat;

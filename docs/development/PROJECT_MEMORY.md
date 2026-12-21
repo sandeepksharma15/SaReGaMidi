@@ -46,3 +46,6 @@ During audition, highlight the sounding melody swara in the written notation usi
 Record agreed decisions and recurring constraints here. Keep task progress in the relevant work item or conversation.
 
 Scale analysis counts principal note attacks in written order, pooling saptaks and counting kan separately. Notes strictly below the adjustable cutoff (default 5%) are rare. The analysis tonic defaults to C♯4.
+
+
+Recording and scan imports converge at the same score file and notation editor. Recording imports use Windows Media Foundation and optionally the local SaNiDhaPa HT-Demucs vocal specialist. A source page of 0 denotes recording provenance. Keep scan workspaces readable and preserve their generated accompaniment. Recorded melody uses a neutral notation grid with local tempo regions adapted from Clefer when the source supplies enough steady pulse. Persist the measured BPM per section and keep a fixed-tempo fallback for weak pulse evidence and older scores. MIDI playback and export use the same tempo events. Clefer-style pitch-contour analysis suggests ornament review cues alongside editable meend, kan swar and khatka. PDF export uses the existing Devanagari notation visuals for both sources.

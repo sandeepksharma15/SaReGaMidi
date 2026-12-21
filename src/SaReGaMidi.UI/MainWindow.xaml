@@ -9,8 +9,14 @@
                 <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite"
                            Style="{StaticResource MutedText}" />
             </StatusBarItem>
+            <StatusBarItem x:Name="RecordingProgressItem" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <ProgressBar IsIndeterminate="True" Width="70" Height="5" Margin="0,0,10,0" />
+                    <Button x:Name="CancelRecordingButton" Content="Cancel import" Click="CancelRecording_Click" />
+                </StackPanel>
+            </StatusBarItem>
         </StatusBar>
-        <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}"
+        <Border x:Name="MainToolbar" DockPanel.Dock="Top" Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,12">
             <DockPanel LastChildFill="False">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -36,21 +42,25 @@
             </DockPanel>
         </Border>
 
-        <Grid Margin="24">
+        <Grid x:Name="WorkspacePanel" Margin="24">
             <Border x:Name="WelcomeCard" Style="{StaticResource Card}" MaxWidth="540"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Padding="34">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Icon}" Foreground="{DynamicResource AccentBrush}"
                                FontSize="30" Text="&#xE8B7;" Margin="0,0,0,14" />
                     <TextBlock Text="Bring in a composition" Style="{StaticResource Heading}" />
-                    <TextBlock Text="Add scanned Bhatkhande pages in reading order to start a composition."
+                    <TextBlock Text="Start with a recording or scanned Bhatkhande notation."
                                Style="{StaticResource MutedText}" Margin="0,8,0,20" />
-                    <Button x:Name="StartImportButton" Style="{StaticResource PrimaryButton}" Click="ImportComposition_Click" HorizontalAlignment="Left">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8E5;" Margin="0,0,8,0" />
-                            <AccessText Text="_Import composition" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="StartImportButton" Style="{StaticResource PrimaryButton}" Click="ImportComposition_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8E5;" Margin="0,0,8,0" />
+                                <AccessText Text="_Import scans" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="StartRecordingButton" Content="Import _recording" Click="ImportRecording_Click"
+                                Style="{StaticResource ActionButton}" Margin="8,0,0,0" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -74,16 +84,18 @@
                         </Button>
                         <Button x:Name="TranscribeButton" Content="_Transcribe" Style="{StaticResource PrimaryButton}"
                                 Click="Transcribe_Click" Margin="0,0,8,0" />
+                        <Button Content="Import _recording" Style="{StaticResource ActionButton}"
+                                Click="ImportRecording_Click" Margin="0,0,8,0" />
                         <Button Style="{StaticResource ActionButton}" Click="ImportComposition_Click">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" Margin="0,0,8,0" />
-                                <AccessText Text="_New import" />
+                                <AccessText Text="Import _scans" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Text="Review source pages" Style="{StaticResource Heading}" />
-                        <TextBlock Text="Select a scan to check the reading order before transcription."
+                        <TextBlock x:Name="ReviewHeading" Text="Review source pages" Style="{StaticResource Heading}" />
+                        <TextBlock x:Name="ReviewDescription" Text="Select a scan to check the reading order before transcription."
                                    Style="{StaticResource MutedText}" Margin="0,4,12,0" />
                     </StackPanel>
                 </DockPanel>

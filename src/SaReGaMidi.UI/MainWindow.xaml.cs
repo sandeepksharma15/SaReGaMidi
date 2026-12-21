@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -13,6 +15,7 @@ namespace SaReGaMidi.UI;
 public partial class MainWindow : Window
 {
     private CompositionWorkspace? _workspace;
+    private CancellationTokenSource? _recordingImport;
 
     public MainWindow()
     {
@@ -29,6 +32,7 @@ public partial class MainWindow : Window
 
         WorkspaceSettings settings = application.Settings;
         StartImportButton.IsEnabled = false;
+        StartRecordingButton.IsEnabled = false;
         OpenWorkspaceButton.IsEnabled = false;
         StatusText.Text = "Checking for the previous workspace...";
 
@@ -57,6 +61,7 @@ public partial class MainWindow : Window
         finally
         {
             StartImportButton.IsEnabled = true;
+            StartRecordingButton.IsEnabled = true;
             OpenWorkspaceButton.IsEnabled = true;
         }
     }
@@ -72,6 +77,96 @@ public partial class MainWindow : Window
         ShowWorkspace(workspace);
         StatusText.Text = $"Imported {PageCountText.Text}. The scans are saved and ready for transcription.";
         RememberWorkspace(application, workspace);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_recordingImport is not null)
+        {
+            e.Cancel = true;
+            CancelRecording_Click(this, new RoutedEventArgs());
+        }
+    }
+
+    private void CancelRecording_Click(object sender, RoutedEventArgs e)
+    {
+        _recordingImport?.Cancel();
+        CancelRecordingButton.IsEnabled = false;
+        StatusText.Text = "Canceling recording import…";
+    }
+
+    private async void ImportRecording_Click(object sender, RoutedEventArgs e)
+    {
+        Microsoft.Win32.OpenFileDialog picker = new()
+        {
+            Title = "Import a recording",
+            Filter = "Audio recordings|*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma|All files|*.*"
+        };
+        if (picker.ShowDialog(this) != true)
+            return;
+
+        MessageBoxResult inputType = MessageBox.Show(this,
+            "Separate the vocal from a mixed recording? Choose No for a solo recording or an already isolated vocal.",
+            "Recording source", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (inputType == MessageBoxResult.Cancel)
+            return;
+
+        string? modelPath = null;
+        if (inputType == MessageBoxResult.Yes)
+        {
+            modelPath = Path.Combine(AppContext.BaseDirectory, "Models", VocalSeparation.ModelFileName);
+            if (!File.Exists(modelPath))
+            {
+                Microsoft.Win32.OpenFileDialog modelPicker = new()
+                {
+                    Title = "Select the local SaNiDhaPa HT-Demucs vocal model",
+                    Filter = "HT-Demucs vocal specialist|htdemucs_ft_vocals.onnx|ONNX model|*.onnx"
+                };
+                if (modelPicker.ShowDialog(this) != true)
+                    return;
+                modelPath = modelPicker.FileName;
+            }
+        }
+
+        App application = (App)Application.Current;
+        string title = Path.GetFileNameWithoutExtension(picker.FileName);
+        using CancellationTokenSource cancellation = new();
+        _recordingImport = cancellation;
+        MainToolbar.IsEnabled = false;
+        WorkspacePanel.IsEnabled = false;
+        CancelRecordingButton.IsEnabled = true;
+        RecordingProgressItem.Visibility = Visibility.Visible;
+        StatusText.Text = modelPath is null ? "Analyzing melody…" : "Separating vocals and analyzing melody…";
+        CompositionWorkspace? imported = null;
+        try
+        {
+            imported = await CompositionWorkspace.ImportRecordingAsync(application.Settings.WorkFolder,
+                picker.FileName, (path, token) => RecordingAudio.Analyze(path, title, modelPath, token), cancellation.Token);
+            ShowWorkspace(imported);
+            StatusText.Text = "Recording draft saved. Review the melody against the source audio.";
+            RememberWorkspace(application, imported);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Recording import canceled.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or ArgumentException or COMException or NotSupportedException or DllNotFoundException
+            or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
+        {
+            StatusText.Text = $"Could not import the recording. {exception.Message}";
+        }
+        finally
+        {
+            _recordingImport = null;
+            RecordingProgressItem.Visibility = Visibility.Collapsed;
+            MainToolbar.IsEnabled = true;
+            WorkspacePanel.IsEnabled = true;
+        }
+
+        if (imported is not null)
+            Transcribe_Click(sender, e);
     }
 
     private async void OpenWorkspace_Click(object sender, RoutedEventArgs e)
@@ -118,10 +213,14 @@ public partial class MainWindow : Window
         _workspace = workspace;
         WelcomeCard.Visibility = Visibility.Collapsed;
         ReviewPanel.Visibility = Visibility.Visible;
-        PageCountText.Text = workspace.Pages.Count == 1 ? "1 source page" : $"{workspace.Pages.Count} source pages";
+        bool recording = workspace.RecordingPath is not null;
+        ReviewHeading.Text = recording ? "Review recording" : "Review source pages";
+        ReviewDescription.Text = recording ? "Open the editable melody draft and listen to the source."
+            : "Select a scan to check the reading order before transcription.";
+        PageCountText.Text = recording ? workspace.RecordingName : workspace.Pages.Count == 1 ? "1 source page" : $"{workspace.Pages.Count} source pages";
         ReviewPages.ItemsSource = workspace.Pages.Select((page, index) =>
             new ReviewPage(page, $"{index + 1:D2}   {page.OriginalName}")).ToArray();
-        ReviewPages.SelectedIndex = 0;
+        ReviewPages.SelectedIndex = recording ? -1 : 0;
     }
 
     private void ReviewPages_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -20,16 +20,16 @@ internal static class MidiScoreExport
         ArgumentOutOfRangeException.ThrowIfLessThan(tempo, 20);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(tempo, 400);
         Taal taal = TaalCatalog.FindByName(score.TaalName) ?? throw new InvalidDataException("Choose a taal.");
+        bool includeAccompaniment = score.RecordingSa is null;
         string?[] bols = taal.Vibhaags.SelectMany(division => division.Theka).ToArray();
         MidiEventCollection file = new(1, Resolution);
         IList<MidiEvent> melody = file.AddTrack();
-        IList<MidiEvent> drums = file.AddTrack();
-        IList<MidiEvent> chords = file.AddTrack();
-        IList<MidiEvent> bass = file.AddTrack();
+        IList<MidiEvent> drums = includeAccompaniment ? file.AddTrack() : [];
+        IList<MidiEvent> chords = includeAccompaniment ? file.AddTrack() : [];
+        IList<MidiEvent> bass = includeAccompaniment ? file.AddTrack() : [];
         bass.Add(new TextEvent("Bass", MetaEventType.SequenceTrackName, 0));
         chords.Add(new TextEvent("Chords", MetaEventType.SequenceTrackName, 0));
         melody.Add(new TextEvent("Melody", MetaEventType.SequenceTrackName, 0));
-        melody.Add(new TempoEvent((int)Math.Round(60_000_000d / tempo), 0));
         melody.Add(new TimeSignatureEvent(0, taal.MaatraCount, 2, 24, 8));
         drums.Add(new TextEvent($"Theka - {taal.Name}", MetaEventType.SequenceTrackName, 0));
 
@@ -46,11 +46,12 @@ internal static class MidiScoreExport
         long[] offsets = new long[timeline.Beats.Count];
         HashSet<int> sectionEntries = [];
         int phase = immediateStart ? timeline.Beats[0].TaalBeat - 1 : 0;
+        int lastTempo = 0;
         foreach (PlaybackBeat beat in timeline.Beats)
         {
             long nextBeat = (elapsed + phase) % taal.MaatraCount;
-            long gap = (beat.TaalBeat - 1 - nextBeat + taal.MaatraCount) % taal.MaatraCount;
-            if (beat.Position > 0)
+            long gap = includeAccompaniment ? (beat.TaalBeat - 1 - nextBeat + taal.MaatraCount) % taal.MaatraCount : 0;
+            if (includeAccompaniment && beat.Position > 0)
             {
                 string previous = RanjishHiSahiDraft.DisplaySectionName(timeline.Beats[beat.Position - 1].Section.Trim());
                 string current = RanjishHiSahiDraft.DisplaySectionName(beat.Section.Trim());
@@ -64,18 +65,25 @@ internal static class MidiScoreExport
                             && n.Start.Numerator == beat.Position * n.Start.Denominator))
                         gap = taal.MaatraCount;
                 }
-                for (int step = 0; step < gap; step++)
+                for (int step = 0; includeAccompaniment && step < gap; step++)
                     WriteDrums(drums, bols, (int)((nextBeat + step) % taal.MaatraCount), (elapsed + step) * Resolution);
+            }
+            int microseconds = (int)Math.Round(60_000_000d / (beat.RecordingBpm ?? tempo));
+            if (microseconds != lastTempo)
+            {
+                melody.Add(new TempoEvent(microseconds, beat.Position == 0 ? 0 : (elapsed + gap) * Resolution));
+                lastTempo = microseconds;
             }
             elapsed += gap;
             offsets[beat.Position] = (elapsed - beat.Position) * Resolution;
-            WriteDrums(drums, bols, beat.TaalBeat - 1, elapsed * Resolution);
+            if (includeAccompaniment)
+                WriteDrums(drums, bols, beat.TaalBeat - 1, elapsed * Resolution);
             elapsed++;
         }
 
         List<MelodyNote> notes = [];
         int[] scale = FrequentOffsets(score, rareCutoff);
-        foreach (var division in PlanHarmony(taal, timeline, scale, sa, smoothChords))
+        foreach (var division in includeAccompaniment ? PlanHarmony(taal, timeline, scale, sa, smoothChords) : [])
         {
             long start = division.Start * (long)Resolution + offsets[division.Start];
             long end = division.End * (long)Resolution + offsets[division.Start];

@@ -8,17 +8,19 @@
         <ComboBox x:Name="PassageBox" DisplayMemberPath="Name" Margin="0,0,0,12" />
         <Label Content="Madhya _Sa" Target="{Binding ElementName=SaBox}" />
         <ComboBox x:Name="SaBox" Margin="0,0,0,12" />
-        <Label Content="_Tempo (maatras per minute)" Target="{Binding ElementName=TempoBox}" />
+        <Label x:Name="TempoLabel" Content="_Tempo (maatras per minute)" Target="{Binding ElementName=TempoBox}" />
         <TextBox x:Name="TempoBox" Text="90" Padding="6" />
-        <Label Content="_Chords" Target="{Binding ElementName=HarmonyBox}" Margin="0,8,0,0" />
+        <TextBlock x:Name="RecordedTempoText" Text="Uses the recording’s detected tempo for each section."
+                   Style="{StaticResource MutedText}" TextWrapping="Wrap" Visibility="Collapsed" />
+        <Label x:Name="HarmonyLabel" Content="_Chords" Target="{Binding ElementName=HarmonyBox}" Margin="0,8,0,0" />
         <ComboBox x:Name="HarmonyBox">
             <ComboBoxItem Content="Root on melody" />
             <ComboBoxItem Content="Smooth changes" />
         </ComboBox>
-        <TextBlock Margin="0,4,0,8" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+        <TextBlock x:Name="HarmonyDescription" Margin="0,4,0,8" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                    Text="Root on melody favours a scale chord built on the first swara of each vibhaag. Smooth changes favours a chord containing that swara with less movement between voices." />
         <CheckBox x:Name="LoopBox" Content="_Loop passage until stopped" Visibility="Collapsed" />
-        <TextBlock Margin="0,12" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+        <TextBlock x:Name="TrackDescription" Margin="0,12" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                    Text="Each maatra occupies one quarter note. Melody, theka, chords and bass use separate tracks." />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Cancel" IsCancel="True" Style="{StaticResource ActionButton}" Margin="0,0,8,0" />

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
 using NAudio.Midi;
@@ -25,6 +26,8 @@ public partial class TranscriptionWindow
         if (options.ShowDialog() != true)
             return null;
 
+        if (score.RecordingSa.HasValue && _tempo != options.Tempo)
+            _dirty = true;
         _lastPassage = options.Passage;
         _sa = options.Sa;
         _tempo = options.Tempo;
@@ -58,6 +61,8 @@ public partial class TranscriptionWindow
             if (MidiOut.NumberOfDevices == 0)
                 throw new InvalidOperationException("Windows has no MIDI output device available.");
 
+            if (_workspace.RecordingPath is not null)
+                SourceAudio.Pause();
             using MidiOut output = new(-1); // MIDI_MAPPER selects the default Windows output.
             using CancellationTokenSource cancellation = new();
             _playbackCancellation = cancellation;
@@ -67,7 +72,9 @@ public partial class TranscriptionWindow
                 ApplyTrackVolumes();
                 ScoreTabs.SelectedIndex = 0;
                 PlayButton.Content = "■  _Stop";
-                StatusText.Text = $"Playing {options.Passage.Name} · {options.Tempo} maatras per minute";
+                StatusText.Text = score.Sections.Any(section => section.RecordingBpm.HasValue)
+                    ? $"Playing {options.Passage.Name} at the detected tempos."
+                    : $"Playing {options.Passage.Name} · {options.Tempo} maatras per minute";
                 UpdateActions();
                 do
                 {

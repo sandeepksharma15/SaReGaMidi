@@ -12,6 +12,49 @@ public partial class TranscriptionWindow
 {
     private void AnalysisSa_Changed(object sender, SelectionChangedEventArgs e) => RefreshAnalysis();
 
+    private void ApplyRecordingSa_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recordingSa is not int previous || AnalysisSa.SelectedIndex < 0 || !CommitGrid())
+            return;
+
+        int sa = AnalysisSa.SelectedIndex + 48;
+        if (sa == previous)
+            return;
+        try
+        {
+            string[] rewritten = _rows.Select(row => string.IsNullOrWhiteSpace(row.Swaras)
+                ? row.Swaras
+                : MaatraNotation.Format(MaatraNotation.Parse(row.Swaras).Select(note => note with
+                {
+                    Pitch = Rebase(note.Pitch),
+                    KanSwara = Rebase(note.KanSwara)
+                }).ToArray())).ToArray();
+            for (int index = 0; index < _rows.Count; index++)
+                _rows[index].Swaras = rewritten[index];
+
+            _recordingSa = sa;
+            _sa = sa;
+            _dirty = true;
+            _playbackCancellation?.Cancel();
+            UpdateBeats();
+            StatusText.Text = $"Recording Sa set to {WesternNoteNames.Format(sa)}. Save to keep the revised notation.";
+        }
+        catch (Exception exception) when (exception is FormatException or ArgumentException)
+        {
+            StatusText.Text = exception.Message;
+        }
+
+        SwaraPitch? Rebase(SwaraPitch? pitch)
+        {
+            if (pitch is not SwaraPitch note)
+                return null;
+            int offset = PitchConverter.GetMidiNote(note, previous) - sa + 12;
+            if (offset is < 0 or > 35)
+                throw new ArgumentException("That Sa puts a swara outside the editor’s three octaves.");
+            return new SwaraPitch((Swara)(offset % 12), (Saptak)(offset / 12 - 1));
+        }
+    }
+
     private void RareCutoff_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => RefreshAnalysis();
 
     private void RefreshAnalysis()

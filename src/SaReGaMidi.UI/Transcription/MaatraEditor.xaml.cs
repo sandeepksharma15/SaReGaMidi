@@ -35,7 +35,12 @@ public partial class MaatraEditor : Window
         InitializeComponent();
         SectionBox.Text = row.Section;
         StartBeatBox.Text = row.StartBeat?.ToString() ?? string.Empty;
-        PageBox.ItemsSource = Enumerable.Range(1, pageCount);
+        PageBox.ItemsSource = pageCount == 0 ? [0] : Enumerable.Range(1, pageCount);
+        if (pageCount == 0)
+        {
+            PageBox.Visibility = Visibility.Collapsed;
+            PageLabel.Visibility = Visibility.Collapsed;
+        }
         PageBox.SelectedItem = row.SourcePage;
         LyricsBox.Text = row.Lyrics;
         NotesBox.Text = row.Annotation;

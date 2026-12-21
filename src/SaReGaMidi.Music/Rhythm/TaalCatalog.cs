@@ -6,6 +6,9 @@ namespace SaReGaMidi.Music.Rhythm;
 
 public static class TaalCatalog
 {
+    public static Taal RecordingGrid { get; } = new("Recording grid",
+        new Vibhaag("", null, null, null, null));
+
     public static IReadOnlyList<Taal> All { get; } = Array.AsReadOnly(new Taal[]
     {
         new("Teental",
@@ -72,6 +75,8 @@ public static class TaalCatalog
     public static Taal? FindByName(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (string.Equals(name, RecordingGrid.Name, StringComparison.OrdinalIgnoreCase))
+            return RecordingGrid;
 
         string trimmedName = name.Trim();
         return All.FirstOrDefault(taal => string.Equals(taal.Name, trimmedName, StringComparison.OrdinalIgnoreCase));

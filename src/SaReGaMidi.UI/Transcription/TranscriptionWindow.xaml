@@ -41,6 +41,8 @@
                         Click="Reference_Click" Visibility="Collapsed" Margin="0,0,8,0" />
                 <Button x:Name="ExportButton" Content="Export _MIDI…" Style="{StaticResource ActionButton}"
                         Click="ExportMidi_Click" IsEnabled="False" Margin="0,0,8,0" />
+                <Button x:Name="PdfButton" Content="Export _PDF…" Style="{StaticResource ActionButton}"
+                        Click="ExportPdf_Click" IsEnabled="False" Margin="0,0,8,0" />
                 <Button x:Name="SaveButton" Content="_Save score" Style="{StaticResource PrimaryButton}"
                         Click="Save_Click" IsEnabled="False" />
             </StackPanel>
@@ -58,6 +60,19 @@
                         <ComboBox x:Name="SourcePages" SelectionChanged="SourcePages_SelectionChanged"
                                   AutomationProperties.Name="Source scan" MinWidth="100" />
                     </DockPanel>
+                    <StackPanel x:Name="RecordingPanel" Visibility="Collapsed" DockPanel.Dock="Top">
+                        <TextBlock x:Name="RecordingTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="Compare the draft with the source recording." TextWrapping="Wrap" Margin="0,6,0,8" />
+                        <CheckBox x:Name="IsolatedVocalBox" Content="Listen to isolated vocal" Visibility="Collapsed"
+                                  Click="IsolatedVocal_Click" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <Button Content="Play recording" Click="PlaySource_Click" Margin="0,0,6,0" />
+                            <Button Content="Pause" Click="PauseSource_Click" Margin="0,0,6,0" />
+                            <Button Content="Restart" Click="RestartSource_Click" />
+                        </WrapPanel>
+                        <MediaElement x:Name="SourceAudio" LoadedBehavior="Manual" UnloadedBehavior="Close"
+                                      MediaFailed="SourceAudio_MediaFailed" Height="0" />
+                    </StackPanel>
                     <ScrollViewer x:Name="ScanScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Image x:Name="ScanImage" Width="{Binding ViewportWidth, ElementName=ScanScroll}"
                                Stretch="Uniform" VerticalAlignment="Top" AutomationProperties.Name="Source scan preview" />
@@ -175,6 +190,9 @@
                                         <StackPanel Margin="0,0,24,12">
                                             <Label Content="Base note (Sa)" Target="{Binding ElementName=AnalysisSa}" Padding="0,0,0,4" />
                                             <ComboBox x:Name="AnalysisSa" MinWidth="100" SelectionChanged="AnalysisSa_Changed" />
+                                            <Button x:Name="ApplyRecordingSaButton" Content="Use as recording Sa" Visibility="Collapsed"
+                                                    Click="ApplyRecordingSa_Click" Margin="0,6,0,0"
+                                                    ToolTip="Update swara names while keeping the original sounding pitches." />
                                         </StackPanel>
                                         <StackPanel Margin="0,0,0,12">
                                             <Label Content="{Binding ElementName=RareCutoff, Path=Value}"

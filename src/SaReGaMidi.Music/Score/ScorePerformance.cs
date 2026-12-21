@@ -13,7 +13,7 @@ public static class ScorePerformance
     {
         Taal taal = TaalCatalog.FindByName(score.TaalName) ?? throw new ArgumentException("Unknown taal.", nameof(score));
         var written = score.Sections.SelectMany(section => section.Maatras.Select((maatra, index) =>
-            (Maatra: maatra, Section: section.Name, Beat: (section.StartBeat - 1 + index) % taal.MaatraCount + 1))).ToArray();
+            (Maatra: maatra, Section: section.Name, section.RecordingBpm, Beat: (section.StartBeat - 1 + index) % taal.MaatraCount + 1))).ToArray();
         List<PlaybackBeat> beats = [];
         List<PlaybackNote> notes = [];
         List<PlaybackBeat> unclear = [];
@@ -31,7 +31,8 @@ public static class ScorePerformance
                 IReadOnlyList<SwaraEvent> swaras = written[source].Maatra.Swaras;
                 PlaybackBeat beat = new(beats.Count, cell.Beat, cell.Section, index, source, cell.Maatra.Lyrics)
                 {
-                    Chord = cell.Maatra.Chord
+                    Chord = cell.Maatra.Chord,
+                    RecordingBpm = cell.RecordingBpm
                 };
                 beats.Add(beat);
                 if (swaras.Count == 0)
@@ -55,6 +56,12 @@ public static class ScorePerformance
                         case SwaraEventKind.Sustain when sounding is int active:
                             notes[active] = notes[active] with { End = end };
                             break;
+                        case SwaraEventKind.Sustain when score.RecordingSa.HasValue && index == pass.StartMaatra
+                            && swaraIndex == 0 && FindSustainedPitch(index) is SwaraPitch pitch:
+                            sounding = notes.Count;
+                            notes.Add(new PlaybackNote(beat, new SwaraEvent(SwaraEventKind.Note, pitch, swara.Duration),
+                                time, end));
+                            break;
                         case SwaraEventKind.Unclear:
                             if (unclear.Count == 0 || unclear[^1] != beat)
                                 unclear.Add(beat);
@@ -69,6 +76,22 @@ public static class ScorePerformance
             }
         }
         return new PlaybackTimeline(beats.AsReadOnly(), notes.AsReadOnly(), unclear.AsReadOnly());
+
+        SwaraPitch? FindSustainedPitch(int before)
+        {
+            for (int index = before - 1; index >= 0; index--)
+            {
+                IReadOnlyList<SwaraEvent> previous = written[written[index].Maatra.BorrowedFrom ?? index].Maatra.Swaras;
+                if (previous.Count == 0)
+                    return null;
+                for (int swara = previous.Count - 1; swara >= 0; swara--)
+                {
+                    if (previous[swara].Kind != SwaraEventKind.Sustain)
+                        return previous[swara].Pitch;
+                }
+            }
+            return null;
+        }
     }
 
     public static IEnumerable<ScoreMaatra> ReadPass(CompositionScore score, ScorePass pass)
@@ -90,6 +113,8 @@ public sealed record PlaybackBeat(int Position, int TaalBeat, string Section, in
     string Lyrics)
 {
     public ChordChoice? Chord { get; init; }
+
+    public double? RecordingBpm { get; init; }
 }
 
 public sealed record PlaybackNote(PlaybackBeat Beat, SwaraEvent Swara, PlaybackTime Start, PlaybackTime End)

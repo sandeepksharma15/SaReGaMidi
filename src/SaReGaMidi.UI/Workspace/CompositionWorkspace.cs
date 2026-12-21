@@ -3,12 +3,57 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
 internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<SourcePage> Pages)
 {
+    internal string? RecordingPath { get; init; }
+    internal string? RecordingName { get; init; }
+
+    internal static async Task<CompositionWorkspace> ImportRecordingAsync(string workFolder, string recording,
+        Func<string, CancellationToken, CompositionScore> analyze, CancellationToken cancellationToken)
+    {
+        string id = Guid.NewGuid().ToString("N");
+        string destination = Path.Combine(workFolder, $"Composition-{DateTime.Now:yyyyMMdd-HHmmss}-{id[..8]}");
+        string staging = Path.Combine(workFolder, $".import-{id}");
+        string name = Path.GetFileName(recording);
+        string storedName = "recording" + Path.GetExtension(name);
+        string relativePath = $"source/{storedName}";
+        string source = Path.Combine(staging, "source", storedName);
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            Directory.CreateDirectory(Path.Combine(staging, "artifacts"));
+            await using (FileStream input = File.OpenRead(recording))
+            await using (FileStream output = new(source, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+                await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+
+            CompositionScore score = await Task.Run(() => analyze(source, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            await new ScoreFile(staging, 0).SaveAsync(score).ConfigureAwait(false);
+            await using (FileStream manifest = File.Create(Path.Combine(staging, "composition.json")))
+                await JsonSerializer.SerializeAsync(manifest, new Manifest(2, [], new Recording(relativePath, name)),
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            Directory.Move(staging, destination);
+            return new CompositionWorkspace(destination, [])
+            {
+                RecordingPath = Path.Combine(destination, "source", storedName),
+                RecordingName = name
+            };
+        }
+        finally
+        {
+            RemoveStagingDirectory(staging);
+        }
+    }
+
     internal static async Task<CompositionWorkspace> ImportAsync(string workFolder, IReadOnlyList<SourcePage> pages)
     {
         Directory.CreateDirectory(workFolder);
@@ -57,17 +102,22 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         }
         finally
         {
-            if (Directory.Exists(stagingPath))
-            {
-                try
-                {
-                    Directory.Delete(stagingPath, recursive: true);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    // Preserve the import error if the incomplete staging folder cannot be removed.
-                }
-            }
+            RemoveStagingDirectory(stagingPath);
+        }
+    }
+
+    private static void RemoveStagingDirectory(string stagingPath)
+    {
+        if (!Directory.Exists(stagingPath))
+            return;
+
+        try
+        {
+            Directory.Delete(stagingPath, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Preserve the import error if the incomplete staging folder cannot be removed.
         }
     }
 
@@ -87,6 +137,20 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
 
         using FileStream manifestFile = File.OpenRead(Path.Combine(folderPath, "composition.json"));
         Manifest? manifest = JsonSerializer.Deserialize<Manifest>(manifestFile);
+        if (manifest is { Version: 2, Recording: { } recording })
+        {
+            if (string.IsNullOrWhiteSpace(recording.Name) || Path.GetFileName(recording.Name) != recording.Name
+                || recording.Name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || recording.Path != $"source/recording{Path.GetExtension(recording.Name)}")
+                throw new InvalidDataException("The workspace contains an invalid recording entry.");
+
+            string audioPath = Path.Combine(folderPath, recording.Path);
+            if (!File.Exists(audioPath))
+                throw new FileNotFoundException("The source recording is missing from the workspace.", audioPath);
+
+            return new CompositionWorkspace(folderPath, []) { RecordingPath = audioPath, RecordingName = recording.Name };
+        }
+
         if (manifest is not { Version: 1, Pages.Count: > 0 })
             throw new InvalidDataException("The workspace manifest is empty or uses an unsupported version.");
 
@@ -138,9 +202,14 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
             {
                 using FileStream file = File.OpenRead(Path.Combine(folder, "composition.json"));
                 Manifest? manifest = JsonSerializer.Deserialize<Manifest>(file);
+                string title = ScoreFile.ReadTitle(folder) ?? "Untitled composition";
+                if (manifest is { Version: 2, Recording: { } recording })
+                {
+                    entries.Add(new(folder, title, $"Recording · {recording.Name} · {Path.GetFileName(folder)}"));
+                    continue;
+                }
                 if (manifest is not { Version: 1, Pages.Count: > 0 } || manifest.Pages[0] is not ManifestPage first)
                     continue;
-                string title = ScoreFile.ReadTitle(folder) ?? "Untitled composition";
                 string pages = manifest.Pages.Count == 1 ? "1 page" : $"{manifest.Pages.Count} pages";
                 entries.Add(new(folder, title, $"{pages} · {first.OriginalName} · {Path.GetFileName(folder)}"));
             }
@@ -152,7 +221,11 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         return entries.OrderByDescending(entry => Path.GetFileName(entry.Folder), StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    private sealed record Manifest(int Version, IReadOnlyList<ManifestPage> Pages);
+    private sealed record Manifest(int Version, IReadOnlyList<ManifestPage> Pages,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        Recording? Recording = null);
+
+    private sealed record Recording(string Path, string Name);
 
     private sealed record ManifestPage(int Number, string Path, string OriginalName);
 }

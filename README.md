@@ -17,6 +17,18 @@ dotnet build SaReGaMidi.slnx
 dotnet run --project src/SaReGaMidi.UI
 ```
 
+## Import a recording
+
+Choose **Import recording** and select a WAV, MP3, M4A, FLAC, or other file supported by Windows Media Foundation. For a solo recording or an isolated vocal, answer **No** to vocal separation. For a mixed song, choose **Yes** to run the SaNiDhaPa HT-Demucs vocal model locally. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
+
+The draft opens in the same notation editor used by scanned scores. Play the original recording or the isolated vocal in the source pane as you review the swaras. Suggested meend, kan swar, and simple khatka patterns are editable. Possible andolan, gamak and vibrato appear as review cues when a sustained pitch oscillation is detected. Review the inferred Sa in **Analysis**. **Use as recording Sa** changes swara names while preserving their sounding pitches.
+
+The app uses the original recording to look for steady local pulses and splits the melody when it detects a sustained tempo change. Playback and MIDI use the detected BPM of each section. Review the tempo markings against the source, especially where a performer changes subdivisions (layakari). Recordings without enough regular pulse use the 90-maatra-per-minute editing grid. Recording MIDI contains the editable melody and supported ornaments. Automatic taal, lyric, and accompaniment transcription are outside this workflow. Scanned-score MIDI retains its separate melody, theka, chords and bass tracks. **Export PDF** saves the current rendered notation for either source.
+
+### Prepare the local vocal model
+
+Get the real Git LFS file `src/SaNiDhaPa.AI/Models/Demucs/htdemucs_ft_vocals.onnx` from the SaNiDhaPa checkout. To bundle it, copy it to `src/SaReGaMidi.UI/Models/` before building or publishing. The app also accepts the model from a local file picker. Once the app and model are present, both import workflows and both export commands run without an online service.
+
 ## Import composition pages
 
 1. Select **Import composition**, then **Add images** and choose the composition scans. Add more in a separate batch if needed.

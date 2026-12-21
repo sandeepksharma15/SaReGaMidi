@@ -11,9 +11,14 @@
 		<InternalsVisibleTo Include="SaReGaMidi.Recognition.Tests" />
 	</ItemGroup>
 	<ItemGroup>
+		<PackageReference Include="NAudio.Wasapi" Version="3.0.2-preview.1" />
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.29.0" />
+		<PackageReference Include="PDFsharp" Version="6.2.4" />
 		<PackageReference Include="NAudio.WinMM" Version="3.0.0-preview.17" />
 		<PackageReference Include="NAudio.Midi" Version="3.0.0-preview.17" />
 		<PackageReference Include="TesseractOCR" Version="5.5.4" GeneratePathProperty="true" />
+		<None Update="Models/htdemucs_ft_vocals.onnx" CopyToOutputDirectory="PreserveNewest"
+			CopyToPublishDirectory="PreserveNewest" Condition="Exists('Models/htdemucs_ft_vocals.onnx')" />
 		<None Update="tessdata/hin.traineddata;tessdata/LICENSE"
 			CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 		<None Include="$(PkgTesseractOCR)/native-licenses/*.txt" Link="licenses/%(Filename)%(Extension)"

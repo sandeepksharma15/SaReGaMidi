@@ -6,6 +6,12 @@ namespace SaReGaMidi.Music.Score;
 
 public sealed record CompositionScore(string Title, string TaalName, IReadOnlyList<ScoreSection> Sections)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RecordingSa { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RecordingTempo { get; init; }
+
     public IReadOnlyList<ScorePass> Passes { get; init; } = [];
 }
 
@@ -13,7 +19,11 @@ public sealed record CompositionScore(string Title, string TaalName, IReadOnlyLi
 public sealed record ScorePass(string Name, int StartMaatra, int MaatraCount);
 
 /// <summary>Starts on the specified one-based maatra of the taal. Subsequent maatras advance through the cycle.</summary>
-public sealed record ScoreSection(string Name, int StartBeat, IReadOnlyList<ScoreMaatra> Maatras);
+public sealed record ScoreSection(string Name, int StartBeat, IReadOnlyList<ScoreMaatra> Maatras)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RecordingBpm { get; init; }
+}
 
 /// <summary>A maatra and its separate lyric row. A source page is a one-based reference into the workspace manifest.</summary>
 public sealed record ScoreMaatra(int SourcePage, IReadOnlyList<SwaraEvent> Swaras, string Lyrics, string Annotation)

@@ -12,6 +12,19 @@ public partial class MidiExportWindow : Window
     {
         InitializeComponent();
         HarmonyBox.SelectedIndex = smoothChords ? 1 : 0;
+        if (score.RecordingSa.HasValue)
+        {
+            HarmonyLabel.Visibility = Visibility.Collapsed;
+            HarmonyBox.Visibility = Visibility.Collapsed;
+            HarmonyDescription.Visibility = Visibility.Collapsed;
+            TrackDescription.Text = "Each maatra occupies one quarter note. Recording MIDI contains the melody track.";
+            if (score.Sections.Any(section => section.RecordingBpm.HasValue))
+            {
+                TempoLabel.Visibility = Visibility.Collapsed;
+                TempoBox.Visibility = Visibility.Collapsed;
+                RecordedTempoText.Visibility = Visibility.Visible;
+            }
+        }
         if (playback)
         {
             Title = "Play transcription";
