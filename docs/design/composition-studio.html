@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>SaReGaMidi • Composition studio prototype</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    html {
+      color-scheme: dark;
+    }
+    body {
+      margin: 0;
+      background: #111419;
+      color: #edf0f4;
+      font:
+        15px/1.48 "Segoe UI",
+        system-ui,
+        sans-serif;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+    }
+    button,
+    select {
+      cursor: pointer;
+      border: 1px solid #46505c;
+      border-radius: 8px;
+      background: #282e37;
+      color: #f4f5f7;
+      padding: 9px 15px;
+    }
+    button:hover,
+    select:hover {
+      border-color: #ac9ce5;
+      background: #323541;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #81d7bf;
+      outline-offset: 3px;
+    }
+    .primary {
+      background: #c9bcff;
+      color: #1d1731;
+      border-color: #c9bcff;
+      font-weight: 650;
+    }
+    .primary:hover {
+      background: #d8ceff;
+      color: #151020;
+    }
+    .quiet {
+      background: transparent;
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 207px 1fr;
+    }
+    .rail {
+      padding: 31px 19px 20px;
+      background: #191c22;
+      border-right: 1px solid #32363e;
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -1px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 29px;
+      height: 29px;
+      background: repeating-linear-gradient(
+        90deg,
+        #c5b4ff 0 3px,
+        transparent 3px 6px
+      );
+      clip-path: polygon(
+        0 41%,
+        12% 41%,
+        12% 20%,
+        34% 20%,
+        34% 0,
+        55% 0,
+        55% 28%,
+        78% 28%,
+        78% 48%,
+        100% 48%,
+        100% 65%,
+        76% 65%,
+        76% 84%,
+        48% 84%,
+        48% 100%,
+        26% 100%,
+        26% 72%,
+        0 72%
+      );
+    }
+    .rail small,
+    .eyebrow,
+    .axis,
+    .mono {
+      font-family: Consolas, "Courier New", monospace;
+    }
+    .rail small,
+    .eyebrow {
+      color: #aaaebd;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+    .nav {
+      display: grid;
+      gap: 5px;
+      margin-top: 9px;
+    }
+    .nav button {
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+      color: #aeb4c0;
+    }
+    .nav button.active {
+      background: #353144;
+      color: #e0d7ff;
+      box-shadow: inset 3px 0 #bdabfb;
+    }
+    .foot {
+      margin-top: auto;
+      color: #a2b7b2;
+      font-size: 12px;
+    }
+    .dot {
+      color: #8bdfc4;
+    }
+    .main {
+      min-width: 0;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px clamp(18px, 4vw, 65px);
+      border-bottom: 1px solid #30343e;
+      color: #bfc4ce;
+      font-size: 13px;
+    }
+    .bar span:last-child {
+      color: #9ba2b0;
+    }
+    .content {
+      max-width: 1440px;
+      margin: auto;
+      padding: 32px clamp(18px, 4vw, 65px) 24px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font:
+        normal clamp(35px, 4vw, 62px)/1.12 Georgia,
+        serif;
+      letter-spacing: -2px;
+      margin: 7px 0 11px;
+    }
+    h2 {
+      font-size: 19px;
+      letter-spacing: -0.4px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    p,
+    .muted {
+      color: #b4bac6;
+    }
+    .lead {
+      margin-bottom: 27px;
+    }
+    .cards,
+    .duo {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .cards button {
+      display: block;
+      text-align: left;
+      padding: 0;
+      overflow: hidden;
+      border-radius: 14px;
+      background: #20242c;
+    }
+    .card-body {
+      padding: 20px 23px;
+    }
+    .card-body h2 {
+      font:
+        normal 29px Georgia,
+        serif;
+      margin-bottom: 7px;
+    }
+    .card-body b {
+      display: inline-block;
+      margin-top: 18px;
+      color: #d3c8ff;
+    }
+    .art {
+      height: 135px;
+      border-bottom: 1px solid #39404b;
+      background: #242332;
+      position: relative;
+      overflow: hidden;
+    }
+    .paperart {
+      background: #e4d9c4;
+      color: #57472f;
+    }
+    .paperart div {
+      position: absolute;
+      transform: rotate(-5deg);
+      font:
+        25px/1.9 "Nirmala UI",
+        serif;
+      letter-spacing: 4px;
+      padding: 17px 33px;
+      white-space: nowrap;
+    }
+    .paperart small {
+      display: block;
+      font:
+        16px/1.6 "Nirmala UI",
+        serif;
+      letter-spacing: 2px;
+    }
+    .panel {
+      background: #1d2128;
+      border: 1px solid #363c46;
+      border-radius: 13px;
+      padding: 19px 22px;
+    }
+    .panel + .panel,
+    .section {
+      margin-top: 17px;
+    }
+    .section {
+      margin-top: 26px;
+    }
+    .line,
+    .actions,
+    .transport,
+    .stems,
+    .chips {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .line {
+      justify-content: space-between;
+      flex-wrap: nowrap;
+    }
+    .actions {
+      justify-content: flex-end;
+      margin-top: 18px;
+    }
+    .tag {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: #31303c;
+      color: #dacdff;
+      font-size: 12px;
+    }
+    .mint {
+      color: #93e0c5;
+    }
+    .amber {
+      color: #f2c589;
+    }
+    .record {
+      margin-top: 12px;
+      border-top: 1px solid #353b45;
+      padding-top: 14px;
+    }
+    .sub {
+      font-size: 13px;
+    }
+    .plot {
+      position: relative;
+      height: 145px;
+      background: #171b22;
+      border: 1px solid #333944;
+      border-radius: 7px;
+      overflow: hidden;
+      margin: 12px 0 5px;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .axis {
+      display: flex;
+      justify-content: space-between;
+      color: #aab1be;
+      font-size: 11px;
+    }
+    .stagegrid {
+      display: grid;
+      grid-template-columns: minmax(205px, 0.8fr) minmax(300px, 2fr);
+      gap: 15px;
+    }
+    .steps {
+      display: grid;
+      gap: 2px;
+    }
+    .steps button {
+      text-align: left;
+      font-size: 13px;
+      padding: 6px 9px;
+      background: transparent;
+      border: 1px solid transparent;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .steps .sel {
+      background: #302c3b;
+      border-color: #605775;
+    }
+    .steps .n {
+      color: #a8a4bd;
+      font:
+        12px Consolas,
+        monospace;
+    }
+    .stems button {
+      padding: 6px 11px;
+      font-size: 13px;
+    }
+    .stems .on,
+    .on {
+      border-color: #9cdac7;
+      background: #263b35;
+    }
+    .region {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr;
+      gap: 10px;
+      border-top: 1px solid #353b45;
+      padding: 9px 0;
+      font-size: 14px;
+    }
+    .region label {
+      color: #b6bdc9;
+    }
+    .region input {
+      background: #171b22;
+      color: white;
+      border: 1px solid #46505c;
+      border-radius: 5px;
+      padding: 3px 6px;
+      width: 65px;
+    }
+    .score {
+      background: #f2eddf;
+      color: #332e2d;
+      border-radius: 10px;
+      padding: 23px 27px;
+    }
+    .score .eyebrow {
+      color: #796d60;
+    }
+    .score h2 {
+      font:
+        26px Georgia,
+        serif;
+      margin: 7px 0;
+    }
+    .beats {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      margin: 14px 0 22px;
+      gap: 1px;
+    }
+    .beat {
+      padding: 4px;
+      text-align: center;
+    }
+    .beat:nth-child(4n + 1) {
+      border-left: 1px solid #c5bba9;
+    }
+    .beat:first-child {
+      border: 0;
+    }
+    .beat small {
+      display: block;
+      color: #796d60;
+      font:
+        11px Consolas,
+        monospace;
+    }
+    .beat b {
+      font:
+        24px/1.7 "Nirmala UI",
+        serif;
+      display: block;
+    }
+    .beat em {
+      font:
+        15px "Nirmala UI",
+        serif;
+    }
+    .beat.focus {
+      background: #ddd2ee;
+      border-radius: 5px;
+    }
+    .editor {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 15px;
+    }
+    .transport {
+      margin-top: 15px;
+    }
+    .transport select {
+      flex: 1;
+    }
+    .scanpage {
+      background: #e7ddc8;
+      color: #584c3d;
+      text-align: center;
+      padding: 20px;
+      font:
+        20px/1.8 "Nirmala UI",
+        serif;
+      border-radius: 7px;
+    }
+    .scanpage h2 {
+      margin: 5px;
+    }
+    .mini {
+      font-size: 12px;
+      color: #9ca4b2;
+    }
+    .progress {
+      height: 6px;
+      border-radius: 5px;
+      background: #373742;
+      margin: 15px 0;
+    }
+    .progress i {
+      display: block;
+      background: #bbacfa;
+      height: 100%;
+      border-radius: inherit;
+    }
+    dialog {
+      max-width: 470px;
+      width: 90%;
+      color: inherit;
+      background: #22262e;
+      border: 1px solid #535764;
+      border-radius: 14px;
+      padding: 26px;
+    }
+    dialog::backdrop {
+      background: #090b10bc;
+    }
+    button[aria-pressed="true"] {
+      border-color: #bca8fd;
+    }
+    .wide {
+      width: 100%;
+    }
+    .artifact {
+      padding: 19px 0;
+    }
+    .empty {
+      padding: 20px 0;
+    }
+    .preview {
+      color: #d5c8a9;
+      font-size: 12px;
+    }
+    .sr {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      .shell {
+        grid-template-columns: 150px 1fr;
+      }
+      .rail {
+        padding: 20px 10px;
+      }
+      .content {
+        padding: 20px;
+      }
+      .stagegrid,
+      .editor {
+        grid-template-columns: 1fr;
+      }
+      .steps {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    @media (max-width: 650px) {
+      .shell {
+        display: block;
+      }
+      .rail {
+        display: block;
+        padding: 10px;
+      }
+      .rail .foot,
+      .rail small {
+        display: none;
+      }
+      .nav {
+        display: flex;
+        overflow: auto;
+      }
+      .bar {
+        padding: 10px;
+      }
+      .cards,
+      .duo {
+        grid-template-columns: 1fr;
+      }
+      .art {
+        height: 95px;
+      }
+      .region {
+        grid-template-columns: 1.2fr 1fr 1fr;
+      }
+      .line {
+        flex-wrap: wrap;
+      }
+      h1 {
+        font-size: 36px;
+      }
+      .score {
+        padding: 15px 8px;
+      }
+      .beat {
+        padding: 2px;
+      }
+      .beat b {
+        font-size: 19px;
+      }
+    }
+      .stagegrid > .panel, .duo > .panel, .editor > .panel { margin-top: 0; }
+    </style>
+  <body>
+    <div class="shell">
+      <aside class="rail">
+        <div class="brand"><i class="logo"></i>SaReGaMidi</div>
+        <div>
+          <small>Workspace</small>
+          <nav class="nav" aria-label="Workspace" id="nav"></nav>
+        </div>
+        <div class="foot">
+          <span class="dot">●</span> Local workspace<br /><span class="mini"
+            >Offline design prototype</span
+          >
+        </div>
+      </aside>
+      <main class="main">
+        <div class="bar">
+          <span id="crumb"></span><span>Composition studio</span>
+        </div>
+        <div class="content" id="screen"></div>
+      </main>
+    </div>
+    <dialog id="dlg"></dialog>
+    <span id="announce" class="sr" role="status"></span>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        esc = (v) =>
+          String(v).replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c],
+          );
+      const stageNames = [
+        "Import & preparation",
+        "Source separation",
+        "Signal overview",
+        "Rhythmic features",
+        "Tempo & meter",
+        "Tonic detection",
+        "Pitch tracking",
+        "Taal analysis",
+        "Raag candidates",
+        "Post-processing",
+      ];
+      const stageNotes = [
+        "Decode a working copy. Check channels, duration, clipping and silence.",
+        "Listen to each separated part. Choose the lead for pitch tracking.",
+        "Inspect waveform energy and frequency bands before interpreting notes.",
+        "Compare transient accents with sustained resonance. Explore the first reliable pulse.",
+        "Map the unmetered opening and local tempo changes on the source clock.",
+        "Compare candidate Sa against the sustained pitch and the melody.",
+        "Inspect continuous pitch, glide endpoints and ornament candidates.",
+        "Review cycle grouping, sam and khali. Use meter alone where a taal is uncertain.",
+        "A phrase and its return can support a raag reading. Leave this open for ambiguous or non-raag music.",
+        "Review timing anchors, combine the parts and retain uncertain events for correction.",
+      ];
+      const stages = [
+        "workspace",
+        "scan",
+        "track",
+        "process",
+        "review",
+        "editor",
+        "artifacts",
+      ];
+      let route = "track",
+        view = "workspace",
+        step = 1,
+        done = 1,
+        lead = "Vocals",
+        sa = "C♯4",
+        meter = "Keharwa · 4 + 4",
+        opening = "Free time",
+        bpm = 84,
+        later = 96,
+        align = 0,
+        mode = "Together",
+        pg = ["Page 1", "Page 2"],
+        flipped = false,
+        saved = false,
+        selected = 0,
+        mixed = true,
+        raag = "Leave unassigned",
+        timer = 0,
+        playing = "",
+        ctx,
+        voice = 0;
+      const sonames = [
+        "C4",
+        "C♯4",
+        "D4",
+        "E♭4",
+        "E4",
+        "F4",
+        "F♯4",
+        "G4",
+        "A♭4",
+        "A4",
+        "B♭4",
+        "B4",
+      ];
+      const btn = (label, call, cls = "") =>
+        '<button class="' +
+        cls +
+        '" onclick="' +
+        call +
+        '">' +
+        label +
+        "</button>";
+      const option = (list, val) =>
+        list
+          .map(
+            (x) =>
+              "<option " +
+              (x === val ? "selected" : "") +
+              ">" +
+              esc(x) +
+              "</option>",
+          )
+          .join("");
+      const heading = (k, h, l) =>
+        '<header class="lead"><div class="eyebrow">' +
+        k +
+        "</div><h1>" +
+        h +
+        "</h1><p>" +
+        l +
+        "</p></header>";
+      const wave = (kind = "wave") =>
+        '<div class="plot"><canvas role="img" aria-label="' +
+        kind +
+        ' illustration" data-kind="' +
+        kind +
+        '"></canvas></div>';
+      const axis =
+        '<div class="axis"><span>0:00</span><span>0:48</span><span>1:52</span><span>2:40</span></div>';
+      function stop() {
+        clearInterval(timer);
+        timer = 0;
+        playing = "";
+        voice++;
+        if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
+        ctx = null;
+      }
+      function go(v) {
+        stop();
+        view = v;
+        history.replaceState(null, "", "#" + v);
+        render();
+        window.scrollTo(0, 0);
+      }
+      function start(r) {
+        route = r;
+        mode = r === "scan" ? "Score" : "Together";
+        step = 0;
+        done = -1;
+        saved = false;
+        selected = 0;
+        sa = "C♯4";
+        opening = "Free time";
+        meter = "Keharwa · 4 + 4";
+        lead = "Vocals";
+        raag = "Leave unassigned";
+        align = 0;
+        bpm = 84;
+        later = 96;
+        mixed = true;
+        pg = ["Page 1", "Page 2"];
+        go(r);
+      }
+      // Example recording in concert MIDI pitches. Reviewing Sa changes only the spelling.
+      const phrase = [[66], [66], [65,66], [61], [], [65], [63,65], [61]];
+      function score() {
+        const spellings = ["सा","<u>रे</u>","रे","<u>ग</u>","ग","म","म॑","प","<u>ध</u>","ध","<u>नि</u>","नि"];
+        const tonic = 60 + sonames.indexOf(sa);
+        const notes = phrase.map(group => group.length ? group.map(pitch => {
+          const delta = pitch - tonic;
+          return spellings[(delta + 12) % 12] + (delta < 0 ? "़" : "");
+        }).join(" ") : "–");
+        const lyrics = ["अ", "प", "नी", "S", "धु", "न", "में", "S"];
+        return (
+          '<div class="score"><div class="eyebrow">Written score</div><h2>अपनी धुन में</h2>' +
+          ["स्थायी", "अन्तरा"]
+            .map(
+              (s, j) =>
+                "<strong>" +
+                s +
+                '</strong><div class="beats">' +
+                notes
+                  .map(
+                    (n, i) =>
+                      '<div class="beat ' +
+                      (i === selected && j === 0 ? "focus" : "") +
+                      '"><small>' +
+                      (i === 0 ? "×" : i === 4 ? "०" : i + 1) +
+                      "</small><b>" +
+                      notes[(i + j) % 8] +
+                      "</b><em>" +
+                      lyrics[i] +
+                      "</em></div>",
+                  )
+                  .join("") +
+                "</div>",
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      function scanArt() {
+        return '<div class="art paperart"><div>म　म　ग म　सा │ म　प　म　–<small>अ　 प　 नी　 S　 धु　 न　 में</small></div></div>';
+      }
+      function pages() {
+        return '<div class="scanpage"><h2>अपनी धुन में</h2>स्थायी　 कहरवा ताल<br>म　 म　 म　 सा　 │　 ग म　 प<br><small>अ　 प　 नी　 S　 │　 रह　 ता</small></div>';
+      }
+      const evidence = [
+        "Stereo source · 44.1 kHz  /  Working copy · peak checked",
+        "Vocal  /  Drums  /  Bass  /  Other",
+        "Time →    Upper bands · treble    Lower bands · bass",
+        "Bars show transient strength; tall bars indicate stronger accents.",
+        "Free-time opening  /  First pulse at 0:48  /  Tempo shift at 1:52",
+        "Candidate semitones relative to C · strongest at C♯",
+        "Pitch contour · sustained pitch with a glide into the next swara",
+        "Cycle hypothesis · two groups of four, phase needs review",
+        "Phrase evidence too short for a reliable raag name.",
+        "Recorded time → reviewed regions → written maatras",
+      ];
+      function render() {
+        const steps = [
+          ["Workspace", "workspace"],
+          ["Source", route],
+          ["Analysis", route === "scan" ? "scan" : "process"],
+          ["Score", "editor"],
+          ["Artifacts", "artifacts"],
+        ];
+        $("nav").innerHTML = steps
+          .filter((a, i) => !(i === 2 && route === "scan"))
+          .map(([label, v]) =>
+            btn(
+              label,
+              "go('" + v + "')",
+              view === v || (view === "review" && label === "Analysis")
+                ? "active"
+                : "",
+            ),
+          )
+          .join("");
+        $("crumb").textContent =
+          view === "workspace"
+            ? "Studio / Workspace"
+            : "Studio / Apni dhun mein / " +
+              ({
+                scan: "Scans",
+                track: "Recording",
+                process: "Processing",
+                review: "Musical review",
+                editor: "Score",
+                artifacts: "Exports",
+              }[view] || "");
+        let h = "";
+        if (view === "workspace")
+          h =
+            heading(
+              "Composition workspace",
+              "Start a composition",
+              "Choose the source you want to bring into the score editor.",
+            ) +
+            '<div class="cards"><button onclick="start(\'scan\')">' +
+            scanArt() +
+            '<div class="card-body"><h2>Scanned notation</h2><p>Order printed pages and review their swaras beside the scan.</p><b>Import pages →</b></div></button><button onclick="start(\'track\')"><div class="art"><canvas data-kind="cover" aria-label="Recording waveform"></canvas></div><div class="card-body"><h2>Recorded track</h2><p>Separate parts, map the rhythm and find the lead melody.</p><b>Import recording →</b></div></button></div><div class="section panel"><div class="line"><h2>Recent workspace</h2><span class="preview">Example project</span></div><div class="line record"><div><strong>Apni dhun mein</strong><p class="sub">Recording · Score ready for review</p></div>' +
+            btn("Resume score →", "route='track';go('editor')", "quiet") +
+            "</div></div>";
+        if (view === "scan")
+          h =
+            heading(
+              "Source / Notation",
+              "Prepare the pages",
+              "Confirm reading order. The OCR draft opens beside the source in the editor.",
+            ) +
+            '<div class="duo"><div class="panel"><h2>Reading order</h2>' +
+            pg
+              .map(
+                (p, i) =>
+                  '<div class="record line"><span>' +
+                  String(i + 1).padStart(2, "0") +
+                  "　" +
+                  p +
+                  "</span>" +
+                  btn(
+                    i ? "Move up" : "Move down",
+                    "pg.reverse();render()",
+                    "quiet",
+                  ) +
+                  "</div>",
+              )
+              .join("") +
+            '</div><div class="panel"><h2>First page · ' +
+            pg[0] +
+            "</h2>" +
+            pages() +
+            '</div></div><div class="actions">' +
+            btn("Build OCR draft →", "scanDraft()", "primary") +
+            "</div>";
+        if (view === "track")
+          h =
+            heading(
+              "Source / Recording",
+              "Prepare the recording",
+              "Choose how the local processor should handle the source.",
+            ) +
+            '<div class="panel"><div class="line"><div><h2>Apni dhun mein.wav</h2><p class="sub">Example recording · Stereo · 44.1 kHz · 2:40</p></div><span class="tag">Ready</span></div>' +
+            wave() +
+            axis +
+            '</div><div class="section duo">' +
+            ["Mixed recording", "Solo / isolated lead"]
+              .map(
+                (x, i) =>
+                  '<button aria-pressed="' +
+                  (mixed === !i) +
+                  '" onclick="mixed=' +
+                  !i +
+                  ';render()"><strong>' +
+                  x +
+                  '</strong><p class="sub">' +
+                  (i
+                    ? "Track the melody directly."
+                    : "Separate vocals, drums, bass and other.") +
+                  "</p></button>",
+              )
+              .join("") +
+            '</div><div class="actions">' +
+            btn(
+              "Start processing →",
+              "step=0;done=-1;go('process')",
+              "primary",
+            ) +
+            "</div>";
+        if (view === "process") {
+          const skipped = !mixed && step === 1;
+          h =
+            heading(
+              "Recording / Analysis",
+              "Processing desk",
+              "Inspect the evidence at each stage. Sample data illustrates the offline workflow.",
+            ) +
+            '<div class="stagegrid"><div class="panel steps">' +
+            stageNames
+              .map(
+                (n, i) =>
+                  "<button " +
+                  (i === step ? 'aria-current="step"' : "") +
+                  ' class="' +
+                  (i === step ? "sel" : "") +
+                  '" onclick="inspect(' +
+                  i +
+                  ')"><span class="n">' +
+                  (i === 1 && !mixed
+                    ? "—"
+                    : i <= done
+                      ? "✓"
+                      : String(i + 1).padStart(2, "0")) +
+                  "</span>" +
+                  n +
+                  "</button>",
+              )
+              .join("") +
+            '</div><div class="panel"><div class="line"><span class="eyebrow">Stage ' +
+            (step + 1) +
+            ' / 10</span><span class="tag">' +
+            (skipped
+              ? "Skipped for solo"
+              : step <= done
+                ? "Complete"
+                : step === done + 1
+                  ? "In progress"
+                  : "Queued") +
+            '</span></div><h2 style="font-size:28px;margin:9px 0">' +
+            stageNames[step] +
+            "</h2><p>" +
+            stageNotes[step] +
+            "</p>" +
+            wave(
+              [
+                "wave",
+                "stems",
+                "spectral",
+                "pulse",
+                "regions",
+                "tonic",
+                "pitch",
+                "cycle",
+                "pitch",
+                "regions",
+              ][step],
+            ) +
+            axis +
+            '<div class="progress"><i style="width:' +
+            (done + 1) * 10 +
+            '%"></i></div><div class="sub muted">' +
+            (done + 1) +
+            ' of 10 stages processed</div><p class="mini" style="margin-top:12px">' +
+            evidence[step] +
+            "</p>";
+          if (step === 1 && !skipped)
+            h +=
+              '<div class="record"><h3>Stem audition</h3><div class="stems">' +
+              ["Vocals", "Drums", "Bass", "Other"]
+                .map(
+                  (x) =>
+                    "<button " +
+                    (done < 1 ? "disabled" : "") +
+                    " onclick=\"audition('" +
+                    x +
+                    '\')" class="' +
+                    (playing === x ? "on" : "") +
+                    '">' +
+                    (playing === x ? "■" : "▷") +
+                    " " +
+                    x +
+                    "</button>",
+                )
+                .join("") +
+              '</div><small class="mini">Synthesized preview tones</small></div>';
+          if (step === 1 && mixed && done < 1)
+            h +=
+              '<button class="quiet sub" style="margin-top:12px" onclick="modelFailure()">Preview missing-model state</button>';
+          if (step === 8)
+            h +=
+              '<p class="record amber">Insufficient phrase evidence · Unassigned</p>';
+          h +=
+            '<div class="actions">' +
+            btn("Pause / cancel", "pauseJob()", "quiet") +
+            btn(
+              done === 9
+                ? "Review findings →"
+                : done + 1 === step
+                  ? "Complete sample stage →"
+                  : "Continue processing →",
+              "advance()",
+              "primary",
+            ) +
+            "</div></div></div>";
+        }
+        if (view === "review")
+          h =
+            heading(
+              "Recording / Musical review",
+              "Confirm the musical map",
+              "These decisions set how the recording is written and aligned to the score.",
+            ) +
+            '<div class="panel"><div class="line"><h2>Tempo regions</h2><span class="tag">Source time</span></div>' +
+            wave("regions") +
+            axis +
+            '<div class="region"><strong>0:00 – 0:48</strong><label>Opening</label><select aria-label="Opening rhythm" onchange="opening=this.value">' +
+            option(["Free time", "Uncertain"], opening) +
+            "</select></div>" +
+            [
+              ["0:48 – 1:52", "bpm", bpm],
+              ["1:52 – 2:40", "later", later],
+            ]
+              .map(
+                ([t, id, b]) =>
+                  '<div class="region"><strong>' +
+                  t +
+                  '</strong><label for="' +
+                  id +
+                  '">Pulse · BPM</label><input type="number" min="20" max="400" id="' +
+                  id +
+                  '" value="' +
+                  b +
+                  '" onchange="' +
+                  id +
+                  '=Math.max(20,Math.min(400,+this.value||84));render()"></div>',
+              )
+              .join("") +
+            '</div><div class="section duo"><div class="panel"><h2>Pitch reference</h2><label>Recording Sa / tonic <select onchange="sa=this.value">' +
+            option(sonames, sa) +
+            '</select></label><p class="sub">Changing Sa relabels swaras at their recorded pitches.</p><label>Lead source <select onchange="lead=this.value">' +
+            option(
+              mixed ? ["Vocals", "Other", "Original"] : ["Original"],
+              mixed ? lead : "Original",
+            ) +
+            '</select></label></div><div class="panel"><h2>Rhythm &amp; parts</h2><select aria-label="Rhythm interpretation" onchange="meter=this.value">' +
+            option(["Keharwa · 4 + 4", "Meter only · 4/4", "Unknown"], meter) +
+            '</select><p class="sub">Bass / drone · sustained pitch. Instrument identity needs review.</p><label>Raag <select onchange="raag=this.value">' +
+            option(["Leave unassigned", "Skip for this track"], raag) +
+            '</select></label></div></div>';
+        if (view === "review") {
+          h +=
+            '<div class="section panel"><h2>Instrumentation review</h2><div class="region"><strong>Lead</strong><span>Voice or instrument</span><span class="tag">Confirm by ear</span></div><div class="region"><strong>Low register</strong><span>Bass or drone</span><span class="amber">Unconfirmed</span></div><div class="region"><strong>Other</strong><span>Combined accompaniment</span><span>Unidentified</span></div></div>';
+          h += '<div class="actions">' + btn("Build composition →", "go('editor')", "primary") + '</div>';
+        }
+        if (view === "editor")
+          h =
+            heading(
+              "Composition / Editor",
+              "Apni dhun mein",
+              "Review the written phrase against its source before generating MIDI.",
+            ) +
+            '<div class="line" style="margin-bottom:12px"><div class="chips"><span class="tag">' +
+            (route === "track" ? esc(meter) : "Keharwa") +
+            '</span><span class="sub muted">Sa ' +
+            esc(sa) +
+            "</span></div>" +
+            btn("Generate MIDI…", "exportDialog()", "primary") +
+            '</div><div class="editor">' +
+            score() +
+            '<div class="panel"><div class="eyebrow">Source reference</div><h2>' +
+            (route === "scan" ? "Printed page" : "Recorded phrase") +
+            "</h2>" +
+            (route === "scan" ? pages() : wave("pitch")) +
+            '<h3>Review cue</h3><p class="sub">' +
+            (route === "scan"
+              ? "Inspect the octave mark against the scan."
+              : "Listen across the glide into the next swara.") +
+            "</p>" +
+            btn("Next maatra", "selected=(selected+1)%8;render()", "quiet") +
+            '</div></div><div class="panel section"><div class="line"><h2>Transport</h2><span class="mini">Synthesized demo</span></div><div class="transport"><select aria-label="Playback source" onchange="stop();mode=this.value;render()">' +
+            option(
+              route === "scan" ? ["Score"] : ["Score", "Original", "Together"],
+              mode,
+            ) +
+            "</select>" +
+            btn(
+              playing ? "■ Stop" : "▷ Play",
+              "audition('Transport')",
+              "primary",
+            ) +
+            (route === "track"
+              ? '<label>Sync offset <input type="number" style="width:70px" aria-label="Sync offset in milliseconds" value="' +
+                align +
+                '" onchange="align=+this.value||0"> ms</label>'
+              : "") +
+            "</div></div>";
+        if (view === "artifacts")
+          h =
+            heading(
+              "Workspace / Outputs",
+              "Artifacts",
+              "Generated files stay with their source workspace.",
+            ) +
+            '<div class="panel">' +
+            (saved
+              ? '<div class="line artifact"><div><h2>Apni dhun mein.mid</h2><p class="sub">MIDI · ' +
+                (route === "scan"
+                  ? "Melody / Theka / Chords / Bass"
+                  : mixed
+                    ? "Melody / Drums / Other / Bass"
+                    : "Melody") +
+                '</p><span class="mini">artifacts/Apni dhun mein.mid · simulated output</span></div><span class="tag">Generated</span></div>'
+              : '<div class="empty"><h2>No generated files yet</h2><p>Generate MIDI from the score to add the first artifact.</p></div>') +
+            '</div><div class="actions">' +
+            btn("Back to score", "go('editor')", "primary") +
+            "</div>";
+        $("screen").innerHTML = h;
+        drawAll();
+      }
+      function inspect(i) {
+        stop();
+        step = i;
+        render();
+      }
+      function advance() {
+        stop();
+        if (done === 9) {
+          go("review");
+          return;
+        }
+        done++;
+        if (!mixed && done === 0) done = 1;
+        step = done === 1 && mixed ? 1 : Math.min(9, done + 1);
+        render();
+      }
+      function modal(title, body, buttons) {
+        $("dlg").innerHTML =
+          "<h2>" +
+          title +
+          '</h2><p style="margin:9px 0">' +
+          body +
+          '</p><div class="actions">' +
+          buttons +
+          "</div>";
+        $("dlg").showModal();
+      }
+      function closeD() {
+        $("dlg").close();
+      }
+      function pauseJob() {
+        stop();
+        modal(
+          "Processing paused",
+          "Completed stages remain available in this example.",
+          btn("Cancel job", "closeD();go('track')") +
+            btn("Resume", "closeD()", "primary"),
+        );
+      }
+      function modelFailure() {
+        modal(
+          "Separation unavailable",
+          "The offline model pack is missing. In the app, locate the installed pack and retry, or continue with the original recording.",
+          btn("Continue solo", "closeD();mixed=false;done=1;step=2;render()") +
+            btn(
+              "Retry with sample pack",
+              "closeD();done=1;step=1;render()",
+              "primary",
+            ),
+        );
+      }
+      function scanDraft() {
+        modal(
+          "Recognizing notation",
+          "Reading the ordered pages and pairing each swara row with its lyrics. This is a sample OCR run.",
+          btn("Cancel", "closeD()") +
+            btn("Open draft →", "closeD();go('editor')", "primary"),
+        );
+      }
+      function exportDialog() {
+        stop();
+        modal(
+          "Generate MIDI",
+          "Save the current composition to this workspace’s artifacts folder. This prototype simulates the export.",
+          btn("Cancel", "closeD()") +
+            btn("Generate", "closeD();saved=true;go('artifacts')", "primary"),
+        );
+      }
+      function audition(part) {
+        const repeat = playing === part;
+        stop();
+        if (repeat) {
+          render();
+          return;
+        }
+        playing = part;
+        selected = 0;
+        const token = voice;
+        try {
+          ctx = new AudioContext();
+          ctx.resume();
+        } catch (e) {
+          playing = "";
+          render();
+          return;
+        }
+        const frequency = 440 * Math.pow(2, (61 - 69) / 12);
+        function tone(hz, type, len, delay = 0) {
+          if (token !== voice) return;
+          const o = ctx.createOscillator(),
+            g = ctx.createGain(),
+            t = ctx.currentTime + Math.max(0, delay);
+          o.type = type;
+          o.frequency.value = hz;
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          o.connect(g);
+          g.connect(ctx.destination);
+          o.start(t);
+          o.stop(t + len + 0.01);
+        }
+        let i = 0;
+        function tick() {
+          if (i === 8) {
+            stop();
+            render();
+            return;
+          }
+          selected = i;
+          const pitch = phrase[i][0] ?? phrase[i-1][0];
+          let hz = 440 * Math.pow(2, (pitch - 69) / 12);
+          if (part === "Transport") {
+            if (mode !== "Original")
+              tone(
+                hz,
+                "sine",
+                0.25,
+                mode === "Together" ? Math.max(0, align) / 1000 : 0,
+              );
+            if (mode !== "Score")
+              tone(
+                hz / 2,
+                "triangle",
+                0.32,
+                mode === "Together" ? Math.max(0, -align) / 1000 : 0,
+              );
+          } else if (part === "Drums") tone(i % 2 ? 115 : 65, "triangle", 0.07);
+          else
+            tone(
+              part === "Bass"
+                ? frequency / 4
+                : part === "Other"
+                  ? hz * 0.75
+                  : hz,
+              part === "Vocals" ? "sine" : "triangle",
+              0.26,
+            );
+          i++;
+          render();
+        }
+        tick();
+        timer = setInterval(tick, 60000 / bpm);
+      }
+      function drawAll() {
+        document.querySelectorAll("canvas").forEach((c) => {
+          let w = c.clientWidth,
+            h = c.clientHeight;
+          if (!w || !h) return;
+          const d = devicePixelRatio || 1;
+          c.width = w * d;
+          c.height = h * d;
+          const g = c.getContext("2d");
+          g.scale(d, d);
+          const k = c.dataset.kind || "wave";
+          g.strokeStyle = "#303541";
+          g.lineWidth = 1;
+          for (let x = 0; x < w; x += w / 12) {
+            g.beginPath();
+            g.moveTo(x, 0);
+            g.lineTo(x, h);
+            g.stroke();
+          }
+          const amp = (x) =>
+            0.12 +
+            0.76 * Math.abs(Math.sin(x * 0.017) * Math.cos(x * 0.032)) +
+            0.1 * Math.sin(x * 0.3);
+          if (k === "regions") {
+            ["#49404c", "#29443f", "#35384c"].forEach((a, i) => {
+              let x = [0, 0.3, 0.7, 1];
+              g.fillStyle = a;
+              g.fillRect(w * x[i], 0, w * (x[i + 1] - x[i]) - 2, h);
+              g.fillStyle = "#e0dce4";
+              g.font = "13px Segoe UI";
+              g.fillText(
+                [opening, bpm + " BPM", later + " BPM"][i],
+                w * x[i] + 9,
+                21,
+              );
+            });
+          }
+          if (k === "spectral") {
+            for (let x = 0; x < w; x += 4)
+              for (let y = 0; y < h; y += 4) {
+                let v = Math.abs(
+                  Math.cos(y * 0.055 + Math.sin(x * 0.04)) *
+                    Math.sin(x * 0.02) *
+                    Math.sin(y * 0.06),
+                );
+                g.fillStyle = "rgba(177,150,248," + v + ")";
+                g.fillRect(x, y, 3, 3);
+              }
+            return;
+          }
+          if (k === "pitch") {
+            g.strokeStyle = "#b8a3f6";
+            g.lineWidth = 3;
+            g.beginPath();
+            for (let x = 0; x < w; x++) {
+              let y =
+                h *
+                (0.51 +
+                  0.17 * Math.sin(x * 0.019) +
+                  0.095 * Math.tanh(5 * Math.sin(x * 0.028)) +
+                  0.022 * Math.sin(x * 0.25));
+              if (x === 0) g.moveTo(x, y);
+              else g.lineTo(x, y);
+            }
+            g.stroke();
+            return;
+          }
+          if (k === "tonic" || k === "cycle" || k === "pulse") {
+            let n = k === "tonic" ? 12 : 16;
+            for (let i = 0; i < n; i++) {
+              const a =
+                k === "tonic"
+                  ? i === 1
+                    ? 0.9
+                    : 0.18 + 0.32 * Math.abs(Math.sin(i))
+                  : i % 4 === 0
+                    ? 0.85
+                    : 0.3 + 0.15 * Math.abs(Math.sin(i));
+              g.fillStyle = i % 4 === 0 ? "#92d8bb" : "#b6a2f4";
+              g.fillRect(
+                (w * (i + 0.22)) / n,
+                h * (1 - a),
+                (w * 0.55) / n,
+                h * a,
+              );
+            }
+            return;
+          }
+          const n = k === "stems" ? 4 : 1;
+          for (let j = 0; j < n; j++) {
+            g.strokeStyle = ["#c4a7fa", "#85cebf", "#dfa77d", "#8ea9d9"][j];
+            for (let x = 1; x < w; x += 3) {
+              const mid = ((j + 0.5) * h) / n,
+                ht = (amp(x + j * 47) * h * 0.43) / n;
+              g.beginPath();
+              g.moveTo(x, mid - ht);
+              g.lineTo(x, mid + ht);
+              g.stroke();
+            }
+          }
+        });
+      }
+      window.addEventListener("resize", drawAll);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && playing) {
+          stop();
+          render();
+        }
+      });
+      let first = location.hash.slice(1);
+      if (stages.includes(first)) {
+        view = first;
+        if (first === "scan") {
+          route = "scan";
+          mode = "Score";
+        }
+        if (first === "artifacts") saved = true;
+      }
+      render();
+    </script>
+  </body>
+</html>
