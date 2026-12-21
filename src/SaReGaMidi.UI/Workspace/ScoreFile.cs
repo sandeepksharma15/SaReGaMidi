@@ -56,6 +56,23 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
         return null;
     }
 
+    internal async Task BackupBeforeRegenerationAsync(CompositionScore? pending)
+    {
+        string id = $"before-ocr-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
+        string folder = Path.Combine(folderPath, "revisions", id);
+        if (File.Exists(_path))
+        {
+            Directory.CreateDirectory(folder);
+            File.Copy(_path, Path.Combine(folder, "saved-score.json"));
+        }
+
+        if (pending is not null)
+        {
+            Directory.CreateDirectory(folder);
+            await new ScoreFile(folder, pageCount).SaveAsync(pending).ConfigureAwait(false);
+        }
+    }
+
     internal async Task SaveAsync(CompositionScore score)
     {
         Validate(score);

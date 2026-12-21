@@ -36,6 +36,12 @@ Open **Studio demo** from the desktop toolbar to run the two fixture routes. It 
 
 Use the review script in [the workflow design](../design/WORKFLOW.md) on Windows to check keyboard navigation, restart and resume, both themes, and display scaling before signing off the UI exit check. P0.2 connects the real processing engines to the studio screens.
 
+## P0.2 engine connection
+
+The normal studio routes use the current offline Media Foundation decoder, HT-Demucs separation, transcription, Hindi OCR, and shared editor. Recording retries within an open studio session keep prepared data and finished stem WAVs. Scan OCR and the source manifest commit together. The editor saves previous score revisions before regenerating OCR. The Artifacts view opens the actual MIDI and PDF outputs.
+
+Native Windows acceptance covers both supplied scan sets, mixed and isolated recordings, cancellation and retry, older workspace reopening, and export with network access disabled. Source-time anchors, synchronized real-audio playback, and finer timing edits belong to P0.3.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

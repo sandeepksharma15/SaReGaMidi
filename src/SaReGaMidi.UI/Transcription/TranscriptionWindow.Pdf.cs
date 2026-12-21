@@ -26,14 +26,26 @@ public partial class TranscriptionWindow
 
             string folder = Path.Combine(_workspace.FolderPath, "artifacts");
             Directory.CreateDirectory(folder);
-            SaveFileDialog dialog = new()
+            string destination;
+            if (_studioWorkspace)
             {
-                Title = "Export notation PDF", InitialDirectory = folder,
-                Filter = "PDF document (*.pdf)|*.pdf", DefaultExt = ".pdf",
-                FileName = string.Join("_", title.Split(Path.GetInvalidFileNameChars()))
-            };
-            if (dialog.ShowDialog(this) != true)
-                return;
+                if (MessageBox.Show(this, "Generate a PDF in this workspace?", "Export notation PDF",
+                    MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                    return;
+                destination = NewArtifactPath(folder, ".pdf");
+            }
+            else
+            {
+                SaveFileDialog dialog = new()
+                {
+                    Title = "Export notation PDF", InitialDirectory = folder,
+                    Filter = "PDF document (*.pdf)|*.pdf", DefaultExt = ".pdf",
+                    FileName = string.Join("_", title.Split(Path.GetInvalidFileNameChars()))
+                };
+                if (dialog.ShowDialog(this) != true)
+                    return;
+                destination = dialog.FileName;
+            }
 
             ScoreTabs.SelectedIndex = 0;
             UpdateBeats();
@@ -48,17 +60,18 @@ public partial class TranscriptionWindow
             heading.Arrange(new Rect(heading.DesiredSize));
 
             FrameworkElement[] rows = [heading, .. NotationSheet.Children.OfType<FrameworkElement>()];
-            string temporary = Path.Combine(Path.GetDirectoryName(dialog.FileName)!, $"{Guid.NewGuid():N}.tmp");
+            string temporary = Path.Combine(Path.GetDirectoryName(destination)!, $"{Guid.NewGuid():N}.tmp");
             try
             {
                 WriteNotationPdf(rows, title, (Brush)FindResource("CardBrush"), temporary);
-                File.Move(temporary, dialog.FileName, overwrite: true);
+                File.Move(temporary, destination, overwrite: !_studioWorkspace);
             }
             finally
             {
                 File.Delete(temporary);
             }
-            StatusText.Text = $"Exported PDF to {dialog.FileName}";
+            GeneratedStudioArtifact = _studioWorkspace;
+            StatusText.Text = $"Exported PDF to {destination}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or ArgumentException or InvalidOperationException)

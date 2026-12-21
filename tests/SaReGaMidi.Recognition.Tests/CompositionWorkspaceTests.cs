@@ -19,10 +19,10 @@ public sealed class CompositionWorkspaceTests
             File.WriteAllBytes(image, Convert.FromBase64String(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/5XkAAAAASUVORK5CYII="));
             SourcePage page = SourcePage.Load(image);
-            CompositionWorkspace earlier = await CompositionWorkspace.ImportAsync(root.FullName, [page, page, page]);
+            CompositionWorkspace earlier = await CompositionWorkspace.ImportAsync(root.FullName, [page, page, page], cancellationToken: TestContext.Current.CancellationToken);
             var score = RanjishHiSahiDraft.Create();
             await new ScoreFile(earlier.FolderPath, 3).SaveAsync(score);
-            await CompositionWorkspace.ImportAsync(root.FullName, [page]);
+            await CompositionWorkspace.ImportAsync(root.FullName, [page], cancellationToken: TestContext.Current.CancellationToken);
 
             var entries = CompositionWorkspace.ListSaved(root.FullName);
             Assert.Equal(2, entries.Count);

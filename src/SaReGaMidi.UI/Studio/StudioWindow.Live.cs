@@ -1,0 +1,486 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.Win32;
+using SaReGaMidi.Music.Rhythm;
+using SaReGaMidi.Music.Score;
+
+namespace SaReGaMidi.UI;
+
+public partial class StudioWindow
+{
+    private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, pitch & parts"];
+    private readonly HashSet<RecordingStem> _readyStems = [];
+    private CancellationTokenSource? _liveCancellation;
+    private RecordingAnalysisJob? _liveJob;
+    private RecordingProgress? _liveProgress;
+    private RecordingInput? _trackInfo;
+    private CompositionScore? _liveDraft;
+    private string? _trackPath;
+    private bool _livePaused;
+    private bool _liveFailed;
+
+    internal CompositionWorkspace? SavedWorkspace => _workspace;
+
+    private void SwitchToLive()
+    {
+        Title = "SaReGaMidi · Composition studio";
+        ModeLabel.Text = "Offline workspace";
+        HomeDescription.Text = "Choose a recording or ordered scans for your composition.";
+        RecentHeading.Text = "Recent workspaces";
+        ExitStudioButton.Content = "_Close studio";
+        BrowseWorkspaceButton.Visibility = LiveScanOptions.Visibility = ChooseTrackButton.Visibility = Visibility.Visible;
+        ScanDescription.Text = "Arrange the pages and choose a taal before generating a local OCR draft.";
+        ScanTaalBox.ItemsSource = TaalCatalog.All.Where(taal =>
+            taal.Vibhaags.Select(division => division.Theka.Count).Distinct().Count() == 1).ToArray();
+        ScanTaalBox.SelectedItem = TaalCatalog.FindByName("Dadra");
+        ProcessGraph.Visibility = DemoRegions.Visibility = DemoTempoControls.Visibility = LeadLabel.Visibility =
+            LeadBox.Visibility = DemoRhythmControls.Visibility = Visibility.Collapsed;
+        ActualRegions.Visibility = ActualReviewSummary.Visibility = Visibility.Visible;
+        UpdateLiveIntake();
+    }
+
+    private void ClearLiveSelection()
+    {
+        _liveJob?.Dispose();
+        _liveJob = null;
+        _liveDraft = null;
+        _liveProgress = null;
+        _readyStems.Clear();
+        _trackPath = null;
+        _trackInfo = null;
+        _livePaused = _liveFailed = false;
+        UpdateLiveIntake();
+    }
+
+    private async void AddLivePages_Click(object sender, RoutedEventArgs e)
+    {
+        if (_demo || _busy || _liveCancellation is not null)
+            return;
+
+        OpenFileDialog dialog = new()
+        {
+            Title = "Choose notation pages in reading order",
+            Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff|All files|*.*",
+            Multiselect = true
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        _busy = true;
+        IsEnabled = false;
+        try
+        {
+            int firstNumber = _pages.Count == 0 ? 1 : _pages.Max(page => page.Number) + 1;
+            StudioPage[] pages = await Task.Run(() => dialog.FileNames.Select((source, index) =>
+            {
+                string folder = Path.Combine(_fixtureFolder, Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder);
+                string target = Path.Combine(folder, Path.GetFileName(source));
+                File.Copy(source, target);
+                return new StudioPage(firstNumber + index, target, SourcePage.Load(target).Preview, Path.GetFileName(source));
+            }).ToArray());
+            foreach (StudioPage page in pages)
+                _pages.Add(page);
+            if (string.IsNullOrWhiteSpace(ScanTitleBox.Text))
+                ScanTitleBox.Text = Path.GetFileNameWithoutExtension(dialog.FileNames[0]);
+            PagesList.SelectedIndex = _pages.Count - pages.Length;
+            StatusText.Text = $"{_pages.Count} pages ready.";
+        }
+        catch (Exception error) when (IsWorkspaceError(error) || error is NotSupportedException)
+        {
+            StatusText.Text = $"Could not read the selected pages. {error.Message}";
+        }
+        finally
+        {
+            _busy = false;
+            IsEnabled = true;
+            UpdatePagePreview();
+        }
+    }
+
+    private void RemoveLivePage_Click(object sender, RoutedEventArgs e)
+    {
+        int index = PagesList.SelectedIndex;
+        if (_liveCancellation is not null || index < 0)
+            return;
+        _pages.RemoveAt(index);
+        PagesList.SelectedIndex = Math.Min(index, _pages.Count - 1);
+        UpdatePagePreview();
+    }
+
+    private async void OpenManualScan_Click(object sender, RoutedEventArgs e) => await ImportLiveScansAsync(recognize: false);
+
+    private async Task ImportLiveScansAsync(bool recognize = true)
+    {
+        if (_liveCancellation is not null)
+        {
+            _liveCancellation.Cancel();
+            return;
+        }
+
+        if (_pages.Count == 0 || ScanTaalBox.SelectedItem is not Taal taal)
+            return;
+
+        string title = ScanTitleBox.Text.Trim();
+        if (recognize && title.Length == 0)
+        {
+            StatusText.Text = "Enter a title for the scanned composition.";
+            ScanTitleBox.Focus();
+            return;
+        }
+
+        using CancellationTokenSource cancellation = new();
+        _liveCancellation = cancellation;
+        LiveScanOptions.IsEnabled = false;
+        PagesList.IsEnabled = false;
+        BuildScanButton.Content = "_Cancel scan import";
+        SourcePage[] pages = _pages.Select(page =>
+            new SourcePage(page.Path, Path.GetFileName(page.Path), page.Preview)).ToArray();
+        Progress<string> progress = new(message =>
+        {
+            if (_liveCancellation == cancellation)
+                StatusText.Text = message;
+        });
+        RecognitionDraft? result = null;
+        try
+        {
+            StatusText.Text = "Saving the ordered scans locally.";
+            _workspace = await CompositionWorkspace.ImportAsync(_workFolder, pages, recognize ? GenerateAsync : null, cancellation.Token);
+            _flow.OpenScore(StudioSource.Scan);
+            StatusText.Text = result is null ? "Scans saved. Open the editor to enter the score."
+                : $"Draft saved · {result.ReviewCount} flagged maatras · {result.MissingPages.Count} unread pages.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Recognition cancelled. The ordered pages are ready to retry.";
+            return;
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not generate the OCR draft. {error.Message}";
+            return;
+        }
+        finally
+        {
+            _liveCancellation = null;
+            LiveScanOptions.IsEnabled = true;
+            PagesList.IsEnabled = true;
+            BuildScanButton.Content = "_Build OCR draft";
+            UpdatePagePreview();
+        }
+
+        OpenEditor();
+
+        async Task<CompositionScore> GenerateAsync(IReadOnlyList<SourcePage> staged, CancellationToken token)
+        {
+            result = await Task.Run(() => ScanRecognition.GenerateAsync(staged, taal, title, token, progress), token)
+                .ConfigureAwait(false);
+            return result.Score;
+        }
+    }
+
+    private async void ChooseTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _liveCancellation is not null)
+            return;
+
+        OpenFileDialog dialog = new()
+        {
+            Title = "Choose a local recording",
+            Filter = "Audio recordings|*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma|All files|*.*"
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        StopAudition();
+        ClearLiveSelection();
+        _flow.Start(StudioSource.Mixed);
+        _busy = true;
+        IsEnabled = false;
+        TrackName.Text = Path.GetFileName(dialog.FileName);
+        TrackDetails.Text = "Checking local decoding support…";
+        try
+        {
+            _trackInfo = await Task.Run(() => RecordingAnalysisJob.Inspect(dialog.FileName));
+            _trackPath = dialog.FileName;
+            StatusText.Text = string.Empty;
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not open this recording. {error.Message}";
+        }
+        finally
+        {
+            _busy = false;
+            IsEnabled = true;
+            UpdateLiveIntake();
+        }
+    }
+
+    private void LiveMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_demo && IsLoaded)
+            UpdateLiveIntake();
+    }
+
+    private bool UpdateLiveIntake()
+    {
+        if (_trackInfo is not RecordingInput info)
+        {
+            TrackName.Text = "Choose a recording";
+            TrackDetails.Text = "The studio checks audio support before processing.";
+            PreflightText.Text = string.Empty;
+            StartProcessingButton.IsEnabled = false;
+            return false;
+        }
+
+        bool solo = SoloChoice.IsChecked == true;
+        int maximum = solo ? 30 : 10;
+        TrackName.Text = Path.GetFileName(_trackPath);
+        TrackDetails.Text = $"{info.Duration:mm\\:ss} · {info.Channels} channels · {info.SampleRate / 1000d:0.#} kHz · local decoder ready";
+        string? issue = info.Duration <= TimeSpan.Zero || info.Duration > TimeSpan.FromMinutes(maximum)
+            ? $"Choose a recording up to {maximum} minutes for this mode." : null;
+        string modelFolder = Path.Combine(AppContext.BaseDirectory, "Models");
+        if (!solo && Enum.GetValues<RecordingStem>().Any(stem =>
+        {
+            FileInfo model = new(DemucsSeparation.ModelPath(modelFolder, stem));
+            return !model.Exists || model.Length < 1024;
+        }))
+            issue ??= "Local stem models are missing. Use the complete offline build or restore the repository’s Git LFS files.";
+
+        long estimated = 2 * info.Bytes + (solo ? 0 : (long)(8 * sizeof(float) * DemucsSeparation.SampleRate * info.Duration.TotalSeconds));
+        string available = string.Empty;
+        try
+        {
+            DriveInfo drive = new(Path.GetPathRoot(_workFolder)!);
+            long capacity = drive.AvailableFreeSpace;
+            available = $" · {capacity / (1024d * 1024 * 1024):0.#} GiB free";
+            if (capacity < estimated)
+                issue ??= "The work folder has insufficient free space for the local source and stem copies.";
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            issue ??= $"Could not check free space in the work folder. {error.Message}";
+        }
+
+        PreflightText.Text = issue ?? (solo ? "Solo mode skips separation." : "All four stem models are available locally.") + available;
+        StartProcessingButton.IsEnabled = issue is null;
+        return issue is null;
+    }
+
+    private async Task StartLiveAnalysisAsync()
+    {
+        if (_liveCancellation is not null || _trackPath is null || !UpdateLiveIntake())
+            return;
+
+        StudioSource source = SoloChoice.IsChecked == true ? StudioSource.Solo : StudioSource.Mixed;
+        if (_liveJob is not null && _flow.Source != source)
+        {
+            _liveJob.Dispose();
+            _liveJob = null;
+            _liveDraft = null;
+            _liveProgress = null;
+            _readyStems.Clear();
+        }
+
+        _flow.ChangeTrackSource(source);
+        _flow.Process();
+        _liveJob ??= new RecordingAnalysisJob(_trackPath, Path.Combine(_fixtureFolder, Guid.NewGuid().ToString("N")),
+            source == StudioSource.Mixed ? Path.Combine(AppContext.BaseDirectory, "Models") : null);
+        if (_liveDraft is not null)
+        {
+            _flow.Visit(StudioScreen.MusicalReview);
+            ShowScreen();
+        }
+        else
+        {
+            if (_flow.Job == StudioJobState.Cancelled)
+                _flow.PauseOrResume();
+            await RunLiveAnalysisAsync();
+        }
+    }
+
+    private async Task RunLiveAnalysisAsync()
+    {
+        if (_liveJob is null || _liveCancellation is not null)
+            return;
+
+        using CancellationTokenSource cancellation = new();
+        _liveCancellation = cancellation;
+        _liveFailed = _livePaused = false;
+        _liveJob.SetPaused(false);
+        StatusText.Text = "Processing this recording offline.";
+        StageList.SelectedIndex = Math.Max(0, _liveProgress?.Stage ?? 0);
+        ShowScreen();
+        Progress<RecordingProgress> progress = new(item =>
+        {
+            if (_liveCancellation != cancellation)
+                return;
+            _liveProgress = item;
+            if (item.CompletedStem is RecordingStem stem)
+                _readyStems.Add(stem);
+            UpdateLiveProcessing();
+        });
+        try
+        {
+            CompositionScore draft = await _liveJob.RunAsync(progress, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            _liveDraft = draft;
+            _flow.FinishRecording();
+            SaBox.SelectedIndex = (_liveDraft.RecordingSa ?? 60) - 48;
+            StatusText.Text = "Draft ready for musical review.";
+        }
+        catch (OperationCanceledException)
+        {
+            _flow.Cancel();
+            StatusText.Text = "Processing cancelled. Retry resumes from completed files.";
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            _liveFailed = true;
+            _flow.Cancel();
+            StatusText.Text = $"Processing failed. Completed files are available for retry. {error.Message}";
+        }
+        finally
+        {
+            _liveCancellation = null;
+            _livePaused = false;
+            ShowScreen();
+        }
+    }
+
+    private async Task PauseOrRetryLiveAsync()
+    {
+        if (_liveCancellation is not null)
+        {
+            _livePaused = !_livePaused;
+            _liveJob?.SetPaused(_livePaused);
+            UpdateLiveProcessing();
+        }
+        else if (_flow.Job == StudioJobState.Cancelled)
+        {
+            _flow.PauseOrResume();
+            await RunLiveAnalysisAsync();
+        }
+    }
+
+    private void UpdateLiveProcessing()
+    {
+        int active = _liveProgress?.Stage ?? 0;
+        bool complete = _flow.Job == StudioJobState.Complete;
+        bool cancelled = _flow.Job == StudioJobState.Cancelled;
+        bool running = _liveCancellation is not null && _flow.Screen == StudioScreen.Processing;
+        int selected = StageList.SelectedIndex;
+        for (int index = 0; index < _liveStages.Length; index++)
+        {
+            string state = index == 1 && _flow.Source == StudioSource.Solo ? "Skipped"
+                : complete || index < active ? "Complete"
+                : index > active ? "Queued"
+                : cancelled ? _liveFailed ? "Failed" : "Cancelled"
+                : _livePaused ? "Pausing between windows" : "Running";
+            string label = $"{_liveStages[index]} · {state}";
+            if (_stageLabels[index] != label)
+                _stageLabels[index] = label;
+        }
+        if (StageList.SelectedIndex < 0)
+            StageList.SelectedIndex = Math.Max(0, selected);
+        StageProgress.Value = complete ? _liveStages.Length : active;
+        ProgressText.Text = _liveProgress?.Detail ?? "Opening the original recording.";
+        StemButtons.Visibility = _flow.Source == StudioSource.Mixed ? Visibility.Visible : Visibility.Collapsed;
+        VocalsAudition.IsEnabled = _readyStems.Contains(RecordingStem.Vocals);
+        DrumsAudition.IsEnabled = _readyStems.Contains(RecordingStem.Drums);
+        BassAudition.IsEnabled = _readyStems.Contains(RecordingStem.Bass);
+        OtherAudition.IsEnabled = _readyStems.Contains(RecordingStem.Other);
+        PauseButton.Content = cancelled ? "_Retry" : _livePaused ? "_Resume" : "_Pause";
+        PauseButton.IsEnabled = cancelled || running && active == 1;
+        CancelButton.IsEnabled = running;
+        ReviewButton.IsEnabled = complete;
+        ShowLiveStageDetails();
+    }
+
+    private void ShowLiveStageDetails()
+    {
+        int index = StageList.SelectedIndex;
+        if (index < 0 || index >= _liveStages.Length)
+            return;
+        StageTitle.Text = _liveStages[index];
+        StageDetail.Text = index switch
+        {
+            0 => "The original stays unchanged. Preparation uses a local workspace copy.",
+            1 => "Each stem becomes available for audition after its complete waveform is saved.",
+            _ => "The existing offline engine proposes pulse, Sa, melody and accompaniment."
+        };
+    }
+
+    private string? LiveAuditionPath(string sample)
+    {
+        if (sample == "source")
+            return _trackPath;
+        return _liveJob is not null && Enum.TryParse(sample, true, out RecordingStem stem) && _readyStems.Contains(stem)
+            ? _liveJob.StemPath(stem) : null;
+    }
+
+    private void ShowLiveReview()
+    {
+        if (_liveDraft is null)
+            return;
+        ActualRegions.ItemsSource = _liveDraft.Sections.Select(section => section.RecordingBpm is double bpm
+            ? $"{section.Name} · {section.Maatras.Count} maatras · {bpm:0.#} BPM"
+            : $"{section.Name} · {section.Maatras.Count} maatras · fallback tempo").ToArray();
+        ActualReviewSummary.Text = _liveDraft.HasRecordingStems
+            ? "Separate melody, drums, bass and other instruments are ready. Review the estimated Sa before saving."
+            : "Solo melody is ready. Review the estimated Sa before saving.";
+    }
+
+    private async Task SaveLiveRecordingAsync()
+    {
+        if (_liveJob is null || _liveDraft is null)
+            return;
+
+        await PrepareScoreAsync(() =>
+        {
+            CompositionScore score = RecordingPitchReference.ChangeSa(_liveDraft, SaBox.SelectedIndex + 48);
+            return _liveJob.SaveAsync(_workFolder, score, CancellationToken.None);
+        }, _flow.Source);
+    }
+
+    private void BrowseWorkspace_Click(object sender, RoutedEventArgs e)
+    {
+        OpenFolderDialog dialog = new() { Title = "Choose a folder containing composition.json" };
+        if (Directory.Exists(_workFolder))
+            dialog.InitialDirectory = _workFolder;
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            ResumeWorkspace(CompositionWorkspace.Open(dialog.FolderName));
+            OpenEditor();
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not reopen the workspace. {error.Message}";
+        }
+    }
+
+    private void ResumeWorkspace(CompositionWorkspace workspace)
+    {
+        _workspace = workspace;
+        StudioSource source = workspace.RecordingPath is not string recording ? StudioSource.Scan
+            : File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "bass.wav")) ? StudioSource.Mixed : StudioSource.Solo;
+        _flow.ResumeScore(source);
+        ShowScreen();
+    }
+
+    private static bool IsLiveError(Exception error) => IsWorkspaceError(error)
+        || error is COMException or OnnxRuntimeException or NotSupportedException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or DllNotFoundException;
+}

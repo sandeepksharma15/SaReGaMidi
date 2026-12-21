@@ -9,12 +9,6 @@
                 <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite"
                            Style="{StaticResource MutedText}" />
             </StatusBarItem>
-            <StatusBarItem x:Name="RecordingProgressItem" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal">
-                    <ProgressBar IsIndeterminate="True" Width="70" Height="5" Margin="0,0,10,0" />
-                    <Button x:Name="CancelRecordingButton" Content="Cancel import" Click="CancelRecording_Click" />
-                </StackPanel>
-            </StatusBarItem>
         </StatusBar>
         <Border x:Name="MainToolbar" DockPanel.Dock="Top" Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,12">

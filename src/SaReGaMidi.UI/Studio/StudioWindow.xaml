@@ -31,13 +31,13 @@
                 <Button x:Name="ScoreNav" Content="Sc_ore" Style="{StaticResource NavButton}" Click="Score_Click" />
                 <Button x:Name="ArtifactsNav" Content="Arti_facts" Style="{StaticResource NavButton}" Click="Artifacts_Click" />
                 <Separator Margin="0,15" />
-                <Button Content="_Exit demo" Style="{StaticResource ActionButton}" Click="Exit_Click" />
+                <Button x:Name="ExitStudioButton" Content="_Exit demo" Style="{StaticResource ActionButton}" Click="Exit_Click" />
             </StackPanel>
         </Border>
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                 Padding="22,12">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="Offline demo" Style="{StaticResource MutedText}" />
+                <TextBlock DockPanel.Dock="Right" x:Name="ModeLabel" Text="Offline demo" Style="{StaticResource MutedText}" />
                 <TextBlock x:Name="Breadcrumb" Text="Studio / Workspace" />
             </DockPanel>
         </Border>
@@ -50,7 +50,7 @@
             <Grid Margin="22">
                 <StackPanel x:Name="HomePanel">
                     <TextBlock Text="Start a composition" Style="{StaticResource StudioHeading}" />
-                    <TextBlock Text="Choose a source for the demo score." Style="{StaticResource MutedText}" Margin="0,0,0,18" />
+                    <TextBlock x:Name="HomeDescription" Text="Choose a source for the demo score." Style="{StaticResource MutedText}" Margin="0,0,0,18" />
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Card}" Padding="14">
@@ -77,9 +77,11 @@
                     </Grid>
                     <Border Style="{StaticResource Card}" Padding="14" Margin="0,14,0,0">
                         <StackPanel>
-                            <TextBlock Text="Recent demo workspaces" Style="{StaticResource PanelHeading}" />
+                            <TextBlock x:Name="RecentHeading" Text="Recent demo workspaces" Style="{StaticResource PanelHeading}" />
                             <ListBox x:Name="RecentList" DisplayMemberPath="Title" MaxHeight="155" MinHeight="0"
                                      SelectionChanged="Recent_Changed" AutomationProperties.Name="Recent demo workspaces" />
+                            <Button x:Name="BrowseWorkspaceButton" Content="_Browse for workspace" Visibility="Collapsed"
+                                    Style="{StaticResource ActionButton}" Click="BrowseWorkspace_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <Button x:Name="ResumeButton" Content="R_esume score" Click="Resume_Click" IsEnabled="False"
                                     Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
@@ -88,7 +90,7 @@
 
                 <StackPanel x:Name="ScanPanel" Visibility="Collapsed">
                     <TextBlock Text="Prepare the pages" Style="{StaticResource StudioHeading}" />
-                    <TextBlock Text="Confirm the reading order before opening the fixture draft." Style="{StaticResource MutedText}"
+                    <TextBlock x:Name="ScanDescription" Text="Confirm the reading order before opening the fixture draft." Style="{StaticResource MutedText}"
                                TextWrapping="Wrap" Margin="0,0,0,18" />
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
@@ -112,6 +114,15 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <WrapPanel x:Name="LiveScanOptions" Visibility="Collapsed" Margin="0,12,0,0">
+                        <Button Content="_Add pages" Click="AddLivePages_Click" Style="{StaticResource ActionButton}" Margin="0,0,6,4" />
+                        <Button Content="Open for _manual entry" Click="OpenManualScan_Click" Style="{StaticResource ActionButton}" Margin="0,0,6,4" />
+                        <Button Content="Remove _page" Click="RemoveLivePage_Click" Style="{StaticResource ActionButton}" Margin="0,0,12,4" />
+                        <Label Content="_Title" Target="{Binding ElementName=ScanTitleBox}" />
+                        <TextBox x:Name="ScanTitleBox" Width="170" Margin="0,0,10,4" />
+                        <Label Content="_Taal" Target="{Binding ElementName=ScanTaalBox}" />
+                        <ComboBox x:Name="ScanTaalBox" DisplayMemberPath="Name" MinWidth="100" Margin="0,0,0,4" />
+                    </WrapPanel>
                     <Button x:Name="BuildScanButton" Content="_Build OCR draft" Click="BuildScan_Click" Style="{StaticResource PrimaryButton}"
                             HorizontalAlignment="Right" Margin="0,14,0,0" />
                 </StackPanel>
@@ -120,11 +131,14 @@
                     <TextBlock Text="Prepare the recording" Style="{StaticResource StudioHeading}" />
                     <Border Style="{StaticResource Card}" Padding="14" Margin="0,8,0,0">
                         <StackPanel>
-                            <TextBlock Text="Apni dhun mein · synthesized recording" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
-                            <TextBlock Text="PCM WAV · mono · 8 kHz · about 11 seconds" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TrackName" Text="Apni dhun mein · synthesized recording" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TrackDetails" Text="PCM WAV · mono · 8 kHz · about 11 seconds" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                             <RadioButton x:Name="MixedChoice" Content="_Mixed recording · separate four parts"
-                                         GroupName="InputMode" IsChecked="True" Margin="0,18,0,6" />
-                            <RadioButton x:Name="SoloChoice" Content="_Solo or isolated · bypass separation" GroupName="InputMode" />
+                                         GroupName="InputMode" Checked="LiveMode_Changed" IsChecked="True" Margin="0,18,0,6" />
+                            <RadioButton x:Name="SoloChoice" Content="_Solo or isolated · bypass separation" GroupName="InputMode" Checked="LiveMode_Changed" />
+                            <TextBlock x:Name="PreflightText" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,8,0,0" />
+                            <Button x:Name="ChooseTrackButton" Content="_Choose recording" Click="ChooseTrack_Click" Visibility="Collapsed"
+                                    Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <Button Content="_Audition source" Tag="source" Click="Audition_Click" Style="{StaticResource ActionButton}"
                                     HorizontalAlignment="Left" Margin="0,14,0,0" />
                         </StackPanel>
@@ -144,16 +158,16 @@
                             <StackPanel>
                                 <TextBlock x:Name="StageTitle" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="StageDetail" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
-                                <Viewbox Height="85" Stretch="Fill" Margin="0,12,0,10">
+                                <Viewbox x:Name="ProcessGraph" Height="85" Stretch="Fill" Margin="0,12,0,10">
                                     <Polyline x:Name="StageWave" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
                                 </Viewbox>
                                 <ProgressBar x:Name="StageProgress" Height="6" AutomationProperties.Name="Stages completed" />
                                 <TextBlock x:Name="ProgressText" Margin="0,6,0,12" AutomationProperties.LiveSetting="Polite" />
                                 <WrapPanel x:Name="StemButtons">
-                                    <Button Content="_Vocals" Tag="vocals" Click="Audition_Click" Style="{StaticResource ActionButton}" />
-                                    <Button Content="_Drums" Tag="drums" Click="Audition_Click" Style="{StaticResource ActionButton}" />
-                                    <Button Content="_Bass" Tag="bass" Click="Audition_Click" Style="{StaticResource ActionButton}" />
-                                    <Button Content="Othe_r" Tag="other" Click="Audition_Click" Style="{StaticResource ActionButton}" />
+                                    <Button Content="_Vocals" x:Name="VocalsAudition" Tag="vocals" Click="Audition_Click" Style="{StaticResource ActionButton}" />
+                                    <Button Content="_Drums" x:Name="DrumsAudition" Tag="drums" Click="Audition_Click" Style="{StaticResource ActionButton}" />
+                                    <Button Content="_Bass" x:Name="BassAudition" Tag="bass" Click="Audition_Click" Style="{StaticResource ActionButton}" />
+                                    <Button Content="Othe_r" x:Name="OtherAudition" Tag="other" Click="Audition_Click" Style="{StaticResource ActionButton}" />
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -170,7 +184,7 @@
                     <Border Style="{StaticResource Card}" Padding="14" Margin="0,8,0,12">
                         <StackPanel>
                             <TextBlock Text="Tempo regions" Style="{StaticResource PanelHeading}" />
-                            <Grid Height="84" Margin="0,0,0,8">
+                            <Grid x:Name="DemoRegions" Height="84" Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="4*" /><ColumnDefinition Width="5*" /></Grid.ColumnDefinitions>
                                 <Border Background="{DynamicResource SelectionBrush}" />
                                 <Border Grid.Column="1" Background="{DynamicResource EditorOutlineBrush}" Opacity="0.35" />
@@ -179,7 +193,8 @@
                                     <Polyline x:Name="ReviewWave" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
                                 </Viewbox>
                             </Grid>
-                            <WrapPanel>
+                            <ListBox x:Name="ActualRegions" Visibility="Collapsed" AutomationProperties.Name="Detected tempo regions" MaxHeight="210" />
+                            <WrapPanel x:Name="DemoTempoControls">
                                 <Label Content="0:00–0:02 · opening" Target="{Binding ElementName=OpeningBox}" />
                                 <ComboBox x:Name="OpeningBox" SelectedIndex="0" MinWidth="100" Margin="0,0,10,4">
                                     <ComboBoxItem Content="Free time" /><ComboBoxItem Content="Uncertain" />
@@ -198,11 +213,11 @@
                                 <TextBlock Text="Pitch reference" Style="{StaticResource PanelHeading}" />
                                 <Label Content="Recording _Sa" Target="{Binding ElementName=SaBox}" />
                                 <ComboBox x:Name="SaBox" />
-                                <Label Content="_Lead source" Target="{Binding ElementName=LeadBox}" />
+                                <Label x:Name="LeadLabel" Content="_Lead source" Target="{Binding ElementName=LeadBox}" />
                                 <ComboBox x:Name="LeadBox" />
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14">
+                        <Border x:Name="DemoRhythmControls" Grid.Column="2" Style="{StaticResource Card}" Padding="14">
                             <StackPanel>
                                 <TextBlock Text="Rhythm &amp; parts" Style="{StaticResource PanelHeading}" />
                                 <Label Content="_Rhythm interpretation" Target="{Binding ElementName=RhythmBox}" />
@@ -216,13 +231,15 @@
                             </StackPanel>
                         </Border>
                     </Grid>
+                    <TextBlock x:Name="ActualReviewSummary" Visibility="Collapsed" TextWrapping="Wrap"
+                               Style="{StaticResource MutedText}" Margin="0,12,0,0" />
                     <Button x:Name="BuildScoreButton" Content="_Build composition" Click="BuildScore_Click" Style="{StaticResource PrimaryButton}"
                             HorizontalAlignment="Right" Margin="0,14,0,0" />
                 </StackPanel>
 
                 <StackPanel x:Name="ScorePanel" Visibility="Collapsed">
                     <TextBlock x:Name="ScoreTitle" Style="{StaticResource StudioHeading}" />
-                    <TextBlock Text="Open the shared score editor to review the source, edit a phrase, and generate MIDI."
+                    <TextBlock Text="Open the shared score editor to review the source, edit a phrase, and generate MIDI or PDF."
                                TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,12" />
                     <WrapPanel>
                         <Button x:Name="OpenScoreButton" Content="Open score _editor" Click="OpenScore_Click" Style="{StaticResource PrimaryButton}" />

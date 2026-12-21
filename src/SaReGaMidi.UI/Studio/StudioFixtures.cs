@@ -13,9 +13,9 @@ using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
-internal sealed record StudioPage(int Number, string Path, BitmapSource Preview)
+internal sealed record StudioPage(int Number, string Path, BitmapSource Preview, string? OriginalName = null)
 {
-    public string Label => $"Page {Number}";
+    public string Label => OriginalName ?? $"Page {Number}";
 }
 
 internal static class StudioFixtures
@@ -56,8 +56,10 @@ internal static class StudioFixtures
     {
         TransformedBitmap preview = new(page.Preview, new RotateTransform(90));
         preview.Freeze();
-        SavePage(page.Path, preview);
-        return page with { Preview = preview };
+        string path = page.OriginalName is null ? page.Path
+            : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(page.Path)!, System.IO.Path.GetFileNameWithoutExtension(page.OriginalName) + "-rotated.png");
+        SavePage(path, preview);
+        return page with { Path = path, Preview = preview };
     }
 
     private static void SavePage(string path, BitmapSource preview)

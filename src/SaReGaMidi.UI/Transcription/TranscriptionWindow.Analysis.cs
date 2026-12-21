@@ -24,11 +24,8 @@ public partial class TranscriptionWindow
         {
             string[] rewritten = _rows.Select(row => string.IsNullOrWhiteSpace(row.Swaras)
                 ? row.Swaras
-                : MaatraNotation.Format(MaatraNotation.Parse(row.Swaras).Select(note => note with
-                {
-                    Pitch = Rebase(note.Pitch),
-                    KanSwara = Rebase(note.KanSwara)
-                }).ToArray())).ToArray();
+                : MaatraNotation.Format(MaatraNotation.Parse(row.Swaras).Select(note =>
+                    RecordingPitchReference.Relabel(note, previous, sa)).ToArray())).ToArray();
             for (int index = 0; index < _rows.Count; index++)
                 _rows[index].Swaras = rewritten[index];
 
@@ -42,16 +39,6 @@ public partial class TranscriptionWindow
         catch (Exception exception) when (exception is FormatException or ArgumentException)
         {
             StatusText.Text = exception.Message;
-        }
-
-        SwaraPitch? Rebase(SwaraPitch? pitch)
-        {
-            if (pitch is not SwaraPitch note)
-                return null;
-            int offset = PitchConverter.GetMidiNote(note, previous) - sa + 12;
-            if (offset is < 0 or > 35)
-                throw new ArgumentException("That Sa puts a swara outside the editor’s three octaves.");
-            return new SwaraPitch((Swara)(offset % 12), (Saptak)(offset / 12 - 1));
         }
     }
 

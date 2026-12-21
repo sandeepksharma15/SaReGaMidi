@@ -27,11 +27,13 @@ Choose **Studio demo** from the WPF toolbar. The demo generates its own notation
 - **Recording**: choose Mixed or Solo, start processing, and try Pause, Resume or Cancel and Retry. The mixed route unlocks the four stem auditions. Solo bypasses separation.
 - **Review and export**: set the two BPMs, choose Sa and the lead, then build the composition. In the editor, save score changes and select **Generate MIDI**. Use **Back to studio** to view and open the output in Artifacts. Resume a saved demo score after restarting.
 
-The demo uses example analysis data. Its Together transport starts the fixture audio and score together. Region-aligned seeking and drift correction are planned in the timing milestone. Use **Import pages** or **Import recording** on the normal workspace for the existing offline engines.
+The demo uses example analysis data. Its Together transport starts the fixture audio and score together. Region-aligned seeking and drift correction are planned in the timing milestone. The regular studio routes use the same editor with real recordings and scans.
 
 ## Import a recording
 
-Choose **Import recording** and select a WAV, MP3, M4A, FLAC, or other file supported by Windows Media Foundation. For a solo recording or an isolated vocal, answer **No** to stem separation. For a mixed song, choose **Yes** to run all four HT-Demucs specialists locally and save the separated audio with the workspace. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
+Choose **Import recording**, select a local audio file, and choose **Mixed recording** or **Solo or isolated** in the studio. The intake reports duration, channels, decoding support, model availability, and available disk space. Choose **Start processing** to use the local engines. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
+
+The processing desk reports each stem and its completed model windows. You can audition a stem once its complete waveform has been saved. Pause at a window boundary or cancel and retry in the current studio session. Retry reuses the prepared source and completed stems. After processing, review the tempo summary and accept or adjust Sa to save the composition.
 
 The draft opens in the same notation editor used by scanned scores. Play the original recording or any available separated stem in the source pane as you review the swaras. Suggested meend, kan swar, and simple khatka patterns are editable. Possible andolan, gamak and vibrato appear as review cues when a sustained pitch oscillation is detected. Review the inferred Sa in **Analysis**. **Use as recording Sa** changes swara names while preserving their sounding pitches.
 
@@ -45,13 +47,15 @@ Git LFS downloads the four HT-Demucs models from this repository to `src/SaReGaM
 
 ## Import composition pages
 
-1. Select **Import composition**, then **Add images** and choose the composition scans. Add more in a separate batch if needed.
-2. Select each page to preview it. Use **Move up**, **Move down**, and **Remove** to put the scans in reading order.
-3. Select **Import pages** to copy the scans in the numbered order and open the source review screen.
+1. Choose **Import pages** and select the notation scans. Use **Add pages** for another batch.
+2. Review the page order and rotate or remove pages as needed. Set the title and taal.
+3. Select **Build OCR draft** to save the scans and the draft together. If recognition needs manual work, use **Open for manual entry** to save the pages and open the editor. The original files stay in their original locations.
 
 Each import gets its own work folder with numbered scans in `source`, a `composition.json` page manifest, and an `artifacts` folder for later output. Choose **Open work folder** from source review to see the saved files.
 
 Use **Settings** to choose Light or Dark and set the work folder for future imports, and choose whether to reopen the previous workspace (default) or start blank. By default, imports go under `%LOCALAPPDATA%\SaReGaMidi\Work`. Existing composition folders stay where they were created.
+
+The studio can reopen an existing composition from **Recent workspaces** or by browsing to a folder containing `composition.json`. **Generate MIDI** and **Export PDF** save new files in the workspace artifact folder. Open them from **Artifacts**.
 
 ## Transcribe a composition
 

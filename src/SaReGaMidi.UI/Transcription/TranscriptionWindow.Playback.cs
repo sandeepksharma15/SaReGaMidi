@@ -23,7 +23,7 @@ public partial class TranscriptionWindow
     private MidiExportWindow? ChooseMidiSettings(CompositionScore score, bool playback)
     {
         MidiExportWindow options = new(score, _lastPassage, _sa, _tempo, playback, playback ? SelectedPhrase() : null,
-            _loop, _smoothChords, generateInWorkspace: _studioDemo && !playback) { Owner = this };
+            _loop, _smoothChords, generateInWorkspace: _studioWorkspace && !playback) { Owner = this };
         if (options.ShowDialog() != true)
             return null;
 

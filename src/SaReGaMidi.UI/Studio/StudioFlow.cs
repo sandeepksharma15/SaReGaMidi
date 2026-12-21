@@ -92,6 +92,12 @@ internal sealed class StudioFlow
             Job = StudioJobState.Cancelled;
     }
 
+    internal void FinishRecording()
+    {
+        Job = StudioJobState.Complete;
+        CompletedStages = Stages.Count;
+    }
+
     internal void ResumeScore(StudioSource source)
     {
         Job = StudioJobState.Idle;

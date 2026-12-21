@@ -24,7 +24,7 @@ internal static class ScanRecognition
     ];
 
     internal static async Task<RecognitionDraft> GenerateAsync(IReadOnlyList<SourcePage> pages, Taal taal,
-        string title, CancellationToken cancellationToken)
+        string title, CancellationToken cancellationToken, IProgress<string>? progress = null)
     {
         if (taal.Vibhaags.Select(division => division.Theka.Count).Distinct().Count() != 1)
             throw new InvalidOperationException("This prototype reads taals with equal-length vibhaags, such as Dadra.");
@@ -38,6 +38,7 @@ internal static class ScanRecognition
 
         for (int page = 0; page < pages.Count; page++)
         {
+            progress?.Report($"Reading page {page + 1} of {pages.Count}");
             SourcePage source = pages[page];
             IReadOnlyList<PrintedLine> layout = new PrintedNotationLayout(source.Preview).Read(taal, cancellationToken);
             if (layout.Count == 0)

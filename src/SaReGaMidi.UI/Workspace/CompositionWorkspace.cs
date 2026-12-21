@@ -54,7 +54,9 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         }
     }
 
-    internal static async Task<CompositionWorkspace> ImportAsync(string workFolder, IReadOnlyList<SourcePage> pages)
+    internal static async Task<CompositionWorkspace> ImportAsync(string workFolder, IReadOnlyList<SourcePage> pages,
+        Func<IReadOnlyList<SourcePage>, CancellationToken, Task<CompositionScore>>? generateDraft = null,
+        CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(workFolder);
 
@@ -70,6 +72,7 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
 
             List<SourcePage> importedPages = new(pages.Count);
             List<ManifestPage> manifestPages = new(pages.Count);
+            List<SourcePage> stagedPages = new(pages.Count);
 
             for (int index = 0; index < pages.Count; index++)
             {
@@ -83,19 +86,27 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
                 await using (FileStream output = new(Path.Combine(sourcePath, storedName), FileMode.CreateNew,
                     FileAccess.Write, FileShare.None, bufferSize: 81920, useAsync: true))
                 {
-                    await input.CopyToAsync(output).ConfigureAwait(false);
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
                 }
 
                 importedPages.Add(page with { FilePath = Path.Combine(workspacePath, "source", storedName) });
                 manifestPages.Add(new ManifestPage(number, $"source/{storedName}", originalName));
+                stagedPages.Add(page with { FilePath = Path.Combine(sourcePath, storedName) });
+            }
+
+            if (generateDraft is not null)
+            {
+                CompositionScore score = await generateDraft(stagedPages, cancellationToken).ConfigureAwait(false);
+                await new ScoreFile(stagingPath, pages.Count).SaveAsync(score).ConfigureAwait(false);
             }
 
             await using (FileStream manifest = File.Create(Path.Combine(stagingPath, "composition.json")))
             {
                 await JsonSerializer.SerializeAsync(manifest, new Manifest(1, manifestPages),
-                    new JsonSerializerOptions { WriteIndented = true }).ConfigureAwait(false);
+                    new JsonSerializerOptions { WriteIndented = true }, cancellationToken).ConfigureAwait(false);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(stagingPath, workspacePath);
 
             return new CompositionWorkspace(workspacePath, importedPages.AsReadOnly());

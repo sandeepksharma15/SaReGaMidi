@@ -23,7 +23,8 @@ internal static class DemucsSeparation
     internal static bool HasAllModels(string folder)
         => Enum.GetValues<RecordingStem>().All(stem => File.Exists(ModelPath(folder, stem)));
 
-    internal static float[] Extract(float[] stereo, string modelPath, RecordingStem stem, CancellationToken cancellationToken)
+    internal static float[] Extract(float[] stereo, string modelPath, RecordingStem stem, CancellationToken cancellationToken,
+        Action<int, int>? reportWindow = null, Action? waitBeforeWindow = null)
     {
         if (stereo.Length == 0 || stereo.Length % 2 != 0)
             throw new InvalidDataException("The separator needs a non-empty stereo recording.");
@@ -54,9 +55,11 @@ internal static class DemucsSeparation
         float[] weights = new float[frames];
         DenseTensor<float> input = new([1, 2, SegmentFrames]);
         NamedOnnxValue named = NamedOnnxValue.CreateFromTensor("mix", input);
+        int windows = 1 + (Math.Max(0, frames - SegmentFrames) + Stride - 1) / Stride;
         for (int offset = 0; offset < frames; offset += Stride)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            waitBeforeWindow?.Invoke();
             input.Buffer.Span.Clear();
             int count = Math.Min(SegmentFrames, frames - offset);
             for (int frame = 0; frame < count; frame++)
@@ -88,6 +91,7 @@ internal static class DemucsSeparation
                 throw new OperationCanceledException(cancellationToken);
             }
 
+            reportWindow?.Invoke(offset / Stride + 1, windows);
             if (offset + count == frames)
                 break;
         }

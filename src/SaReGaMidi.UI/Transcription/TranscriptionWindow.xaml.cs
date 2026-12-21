@@ -19,6 +19,7 @@ public partial class TranscriptionWindow : Window
     private readonly CompositionWorkspace _workspace;
     private readonly ScoreFile _scoreFile;
     private readonly bool _studioDemo;
+    private readonly bool _studioWorkspace;
     private readonly ObservableCollection<TranscriptionRow> _rows = [];
     private readonly List<PassSelection> _passes = [];
     private bool _busy;
@@ -31,15 +32,16 @@ public partial class TranscriptionWindow : Window
 
     #region Constructors
 
-    internal TranscriptionWindow(CompositionWorkspace workspace, int selectedPage, bool studioDemo = false)
+    internal TranscriptionWindow(CompositionWorkspace workspace, int selectedPage, bool studioDemo = false, bool studioWorkspace = false)
     {
         _workspace = workspace;
         _studioDemo = studioDemo;
+        _studioWorkspace = studioWorkspace || studioDemo;
         _scoreFile = new ScoreFile(workspace.FolderPath, workspace.Pages.Count);
         InitializeComponent();
-        if (_studioDemo)
+        if (_studioWorkspace)
         {
-            EditorHeading.Text = "Score · Demo";
+            EditorHeading.Text = _studioDemo ? "Score · Demo" : "Composition score";
             ExportButton.Content = "Generate _MIDI…";
             BackToStudioButton.Visibility = Visibility.Visible;
             Grid.SetColumn(SourcePanel, 2);
@@ -97,7 +99,7 @@ public partial class TranscriptionWindow : Window
 
     internal bool Saved { get; private set; }
 
-    internal bool GeneratedDemoMidi { get; private set; }
+    internal bool GeneratedStudioArtifact { get; private set; }
 
     #endregion
 
@@ -225,10 +227,9 @@ public partial class TranscriptionWindow : Window
             if (string.IsNullOrEmpty(title))
                 title = "Composition";
             string destination;
-            if (_studioDemo)
+            if (_studioWorkspace)
             {
-                string suffix = Guid.NewGuid().ToString("N")[..8];
-                destination = Path.Combine(folder, $"Demo-{DateTime.Now:yyyyMMdd-HHmmss}-{suffix}.mid");
+                destination = NewArtifactPath(folder, ".mid");
             }
             else
             {
@@ -246,13 +247,13 @@ public partial class TranscriptionWindow : Window
             try
             {
                 File.WriteAllBytes(temporary, midi);
-                File.Move(temporary, destination, overwrite: !_studioDemo);
+                File.Move(temporary, destination, overwrite: !_studioWorkspace);
             }
             finally
             {
                 File.Delete(temporary);
             }
-            GeneratedDemoMidi = _studioDemo;
+            GeneratedStudioArtifact = _studioWorkspace;
             StatusText.Text = $"Exported MIDI to {destination}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
@@ -261,6 +262,9 @@ public partial class TranscriptionWindow : Window
             StatusText.Text = $"Could not export MIDI. {exception.Message}";
         }
     }
+
+    private static string NewArtifactPath(string folder, string extension)
+        => Path.Combine(folder, $"Score-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}{extension}");
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {

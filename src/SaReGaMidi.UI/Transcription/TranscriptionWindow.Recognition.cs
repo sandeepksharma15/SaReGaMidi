@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using SaReGaMidi.Music.Rhythm;
+using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
@@ -31,7 +32,7 @@ public partial class TranscriptionWindow
         }
 
         if (_rows.Count > 0 && MessageBox.Show(this,
-            "Generate a fresh draft from the scans and replace this transcription, including any edits?",
+            "Generate a fresh draft from the scans? The current score and pending edits will be backed up in the workspace revisions folder.",
             Title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
@@ -45,12 +46,14 @@ public partial class TranscriptionWindow
         try
         {
             string title = TitleBox.Text;
+            CompositionScore? pending = _dirty && _rows.Count > 0 ? BuildScore() : null;
             RecognitionDraft draft = await Task.Run(
                 () => ScanRecognition.GenerateAsync(_workspace.Pages, taal, title, cancellation.Token),
                 cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             GenerateDraftButton.IsEnabled = false;
             StatusText.Text = "Saving the generated draft...";
+            await _scoreFile.BackupBeforeRegenerationAsync(pending);
             await _scoreFile.SaveAsync(draft.Score);
             ApplyRecognitionDraft(draft);
         }

@@ -40,6 +40,7 @@ public partial class StudioWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1.35) };
     private readonly MediaPlayer _audition = new();
     private readonly string _workFolder;
+    private readonly bool _demo;
     private readonly string _fixtureFolder;
     private CompositionWorkspace? _workspace;
     private string? _auditionPath;
@@ -49,17 +50,18 @@ public partial class StudioWindow : Window
 
     #region Constructors
 
-    internal StudioWindow(string workFolder)
+    internal StudioWindow(string workFolder, bool demo = true, StudioSource? start = null, CompositionWorkspace? workspace = null)
     {
+        _demo = demo;
         InitializeComponent();
-        _workFolder = StudioFixtures.WorkFolder(workFolder);
+        _workFolder = demo ? StudioFixtures.WorkFolder(workFolder) : workFolder;
         _fixtureFolder = Path.Combine(_workFolder, $".import-fixtures-{Guid.NewGuid():N}");
         PagesList.ItemsSource = _pages;
         StageList.ItemsSource = _stageLabels;
-        foreach (string stage in StudioFlow.Stages)
+        foreach (string stage in demo ? StudioFlow.Stages : _liveStages)
             _stageLabels.Add(stage);
-        StageProgress.Maximum = StudioFlow.Stages.Count;
-        SaBox.ItemsSource = Enumerable.Range(48, 25).Select(note => WesternNoteNames.Format(note)).ToArray();
+        StageProgress.Maximum = _stageLabels.Count;
+        SaBox.ItemsSource = Enumerable.Range(48, demo ? 25 : 36).Select(note => WesternNoteNames.Format(note)).ToArray();
         SaBox.SelectedIndex = 12;
         HomeWave.Points = CreateWave(0);
         StageWave.Points = CreateWave(1);
@@ -74,13 +76,28 @@ public partial class StudioWindow : Window
         _audition.MediaFailed += (_, args) =>
         {
             _auditionPath = null;
-            StatusText.Text = $"Could not play the demo audio. {args.ErrorException.Message}";
+            StatusText.Text = $"Could not play the source audio. {args.ErrorException.Message}";
         };
         _audition.MediaEnded += (_, _) => _auditionPath = null;
         Loaded += (_, _) =>
         {
-            RefreshRecents();
-            ShowScreen();
+            if (!_demo)
+            {
+                SwitchToLive();
+                if (workspace is not null)
+                {
+                    ResumeWorkspace(workspace);
+                    Dispatcher.BeginInvoke(OpenEditor);
+                }
+                else if (start == StudioSource.Scan)
+                    StartScan_Click(this, new RoutedEventArgs());
+                else if (start is not null)
+                    StartTrack_Click(this, new RoutedEventArgs());
+                else
+                    ShowScreen();
+            }
+            else
+                ShowScreen();
         };
     }
 
@@ -91,14 +108,18 @@ public partial class StudioWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_busy)
+        if (_busy || _liveCancellation is not null)
+        {
+            _liveCancellation?.Cancel();
             e.Cancel = true;
+        }
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
         _audition.Close();
+        _liveJob?.Dispose();
         try
         {
             if (Directory.Exists(_fixtureFolder))
@@ -113,6 +134,15 @@ public partial class StudioWindow : Window
 
     private void StartScan_Click(object sender, RoutedEventArgs e)
     {
+        if (!_demo)
+        {
+            _pages.Clear();
+            ScanTitleBox.Clear();
+            Start(StudioSource.Scan);
+            AddLivePages_Click(sender, e);
+            return;
+        }
+
         try
         {
             Directory.CreateDirectory(_fixtureFolder);
@@ -134,6 +164,8 @@ public partial class StudioWindow : Window
     {
         MixedChoice.IsChecked = true;
         Start(StudioSource.Mixed);
+        if (!_demo)
+            ChooseTrack_Click(sender, e);
     }
 
     private void Start(StudioSource source)
@@ -141,13 +173,21 @@ public partial class StudioWindow : Window
         _timer.Stop();
         StopAudition();
         _workspace = null;
+        if (!_demo)
+            ClearLiveSelection();
         _flow.Start(source);
         StatusText.Text = string.Empty;
         ShowScreen();
     }
 
-    private void Process_Click(object sender, RoutedEventArgs e)
+    private async void Process_Click(object sender, RoutedEventArgs e)
     {
+        if (!_demo)
+        {
+            await StartLiveAnalysisAsync();
+            return;
+        }
+
         StudioSource requested = SoloChoice.IsChecked == true ? StudioSource.Solo : StudioSource.Mixed;
         if (requested != _flow.Source)
             _workspace = null;
@@ -157,8 +197,14 @@ public partial class StudioWindow : Window
         ShowScreen();
     }
 
-    private void Pause_Click(object sender, RoutedEventArgs e)
+    private async void Pause_Click(object sender, RoutedEventArgs e)
     {
+        if (!_demo)
+        {
+            await PauseOrRetryLiveAsync();
+            return;
+        }
+
         _flow.PauseOrResume();
         UpdateProcessing();
         UpdateTimer();
@@ -166,6 +212,12 @@ public partial class StudioWindow : Window
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        if (!_demo)
+        {
+            _liveCancellation?.Cancel();
+            return;
+        }
+
         _flow.Cancel();
         UpdateProcessing();
         UpdateTimer();
@@ -180,6 +232,7 @@ public partial class StudioWindow : Window
         PagePreview.Source = (PagesList.SelectedItem as StudioPage)?.Preview;
         PageHeading.Text = PagesList.SelectedItem is StudioPage page ? $"Preview · {page.Label}" : "Page preview";
         MoveUpButton.IsEnabled = PagesList.SelectedIndex > 0;
+        BuildScanButton.IsEnabled = _pages.Count > 0 || _liveCancellation is not null;
         MoveDownButton.IsEnabled = PagesList.SelectedIndex >= 0 && PagesList.SelectedIndex + 1 < _pages.Count;
     }
 
@@ -190,7 +243,7 @@ public partial class StudioWindow : Window
     private void MovePage(int offset)
     {
         int index = PagesList.SelectedIndex;
-        if (index >= 0 && index + offset >= 0 && index + offset < _pages.Count)
+        if (_liveCancellation is null && index >= 0 && index + offset >= 0 && index + offset < _pages.Count)
         {
             _pages.Move(index, index + offset);
             PagesList.SelectedIndex = index + offset;
@@ -199,7 +252,7 @@ public partial class StudioWindow : Window
 
     private void RotatePage_Click(object sender, RoutedEventArgs e)
     {
-        if (PagesList.SelectedItem is not StudioPage page)
+        if (_liveCancellation is not null || PagesList.SelectedItem is not StudioPage page)
             return;
         int index = PagesList.SelectedIndex;
         try
@@ -215,10 +268,21 @@ public partial class StudioWindow : Window
     }
 
     private async void BuildScan_Click(object sender, RoutedEventArgs e)
-        => await PrepareScoreAsync(() => StudioFixtures.CreateScanAsync(_workFolder, _pages.ToArray()), StudioSource.Scan);
+    {
+        if (_demo)
+            await PrepareScoreAsync(() => StudioFixtures.CreateScanAsync(_workFolder, _pages.ToArray()), StudioSource.Scan);
+        else
+            await ImportLiveScansAsync();
+    }
 
     private async void BuildScore_Click(object sender, RoutedEventArgs e)
     {
+        if (!_demo)
+        {
+            await SaveLiveRecordingAsync();
+            return;
+        }
+
         if (!int.TryParse(FirstTempoBox.Text, out int first) || !int.TryParse(SecondTempoBox.Text, out int second)
             || first is < 20 or > 400 || second is < 20 or > 400)
         {
@@ -240,17 +304,17 @@ public partial class StudioWindow : Window
             return;
         _busy = true;
         IsEnabled = false;
-        StatusText.Text = "Saving the local fixture workspace…";
+        StatusText.Text = _demo ? "Saving the local fixture workspace…" : "Saving the reviewed composition…";
         try
         {
             StopAudition();
             _workspace = await prepare();
             _flow.OpenScore(source);
-            StatusText.Text = "Demo score ready.";
+            StatusText.Text = "Score ready.";
         }
-        catch (Exception error) when (IsWorkspaceError(error))
+        catch (Exception error) when (IsLiveError(error))
         {
-            StatusText.Text = $"Could not save the demo score. {error.Message}";
+            StatusText.Text = $"Could not save the score. {error.Message}";
             return;
         }
         finally
@@ -271,7 +335,7 @@ public partial class StudioWindow : Window
         }
         catch (Exception error) when (IsWorkspaceError(error))
         {
-            StatusText.Text = $"Could not list saved demo scores. {error.Message}";
+            StatusText.Text = $"Could not list saved scores. {error.Message}";
         }
     }
 
@@ -292,11 +356,11 @@ public partial class StudioWindow : Window
                 ? File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "bass.wav")) ? StudioSource.Mixed : StudioSource.Solo
                 : StudioSource.Scan;
             _flow.ResumeScore(source);
-            StatusText.Text = "Saved demo score reopened.";
+            StatusText.Text = "Saved score reopened.";
         }
         catch (Exception error) when (IsWorkspaceError(error))
         {
-            StatusText.Text = $"Could not reopen the demo score. {error.Message}";
+            StatusText.Text = $"Could not reopen the score. {error.Message}";
             return;
         }
         finally
@@ -318,9 +382,9 @@ public partial class StudioWindow : Window
         StopAudition();
         _flow.Visit(StudioScreen.Score);
         ShowScreen();
-        TranscriptionWindow editor = new(_workspace, 0, studioDemo: true) { Owner = this };
+        TranscriptionWindow editor = new(_workspace, 0, studioDemo: _demo, studioWorkspace: true) { Owner = this };
         editor.ShowDialog();
-        if (editor.GeneratedDemoMidi)
+        if (editor.GeneratedStudioArtifact)
             Navigate(StudioScreen.Artifacts);
     }
 
@@ -348,12 +412,14 @@ public partial class StudioWindow : Window
     {
         if (sender is not Button { Tag: string sample })
             return;
-        if (sample == "source")
+        if (_demo && sample == "source")
             sample = SoloChoice.IsChecked == true ? "solo" : "mix";
 
         try
         {
-            string path = GetAudioPath(sample);
+            string? path = _demo ? GetAudioPath(sample) : LiveAuditionPath(sample);
+            if (path is null || !File.Exists(path))
+                return;
             if (_auditionPath == path)
             {
                 StopAudition();
@@ -365,11 +431,11 @@ public partial class StudioWindow : Window
             _auditionPath = path;
             _audition.Open(new Uri(path));
             _audition.Play();
-            StatusText.Text = $"Playing synthesized {sample} audio. Select it again to stop.";
+            StatusText.Text = $"Playing {sample} audio. Select it again to stop.";
         }
         catch (Exception error) when (IsWorkspaceError(error))
         {
-            StatusText.Text = $"Could not audition fixture audio. {error.Message}";
+            StatusText.Text = $"Could not audition source audio. {error.Message}";
         }
     }
 
@@ -394,6 +460,8 @@ public partial class StudioWindow : Window
 
     private void Navigate(StudioScreen screen)
     {
+        if (_liveCancellation is not null && _flow.Screen == StudioScreen.ScanIntake)
+            return;
         StopAudition();
         _flow.Visit(screen);
         ShowScreen();
@@ -409,7 +477,8 @@ public partial class StudioWindow : Window
         ScorePanel.Visibility = Visible(StudioScreen.Score);
         ArtifactsPanel.Visibility = Visible(StudioScreen.Artifacts);
 
-        SourceNav.IsEnabled = _flow.CanVisit(StudioScreen.ScanIntake) || _flow.CanVisit(StudioScreen.TrackIntake);
+        SourceNav.IsEnabled = (_demo || _liveCancellation is null) && (_flow.CanVisit(StudioScreen.ScanIntake) || _flow.CanVisit(StudioScreen.TrackIntake));
+        WorkspaceNav.IsEnabled = _demo || _liveCancellation is null;
         AnalysisNav.IsEnabled = _flow.CanVisit(StudioScreen.Processing);
         ScoreNav.IsEnabled = ArtifactsNav.IsEnabled = _flow.ScoreReady;
         Breadcrumb.Text = "Studio / " + (_flow.Screen switch
@@ -445,6 +514,12 @@ public partial class StudioWindow : Window
             case StudioScreen.TrackIntake: MixedChoice.Focus(); break;
             case StudioScreen.Processing: UpdateProcessing(); StageList.Focus(); break;
             case StudioScreen.MusicalReview:
+                if (!_demo)
+                {
+                    ShowLiveReview();
+                    SaBox.Focus();
+                    break;
+                }
                 string? lead = LeadBox.SelectedItem as string;
                 LeadBox.ItemsSource = _flow.Source == StudioSource.Mixed
                     ? new[] { "Vocals", "Other instruments" } : new[] { "Original" };
@@ -464,7 +539,7 @@ public partial class StudioWindow : Window
 
     private void UpdateTimer()
     {
-        if (_flow.Screen == StudioScreen.Processing && _flow.Job == StudioJobState.Running)
+        if (_demo && _flow.Screen == StudioScreen.Processing && _flow.Job == StudioJobState.Running)
             _timer.Start();
         else
             _timer.Stop();
@@ -472,6 +547,12 @@ public partial class StudioWindow : Window
 
     private void UpdateProcessing()
     {
+        if (!_demo)
+        {
+            UpdateLiveProcessing();
+            return;
+        }
+
         int selected = StageList.SelectedIndex;
         for (int index = 0; index < StudioFlow.Stages.Count; index++)
         {
@@ -501,6 +582,12 @@ public partial class StudioWindow : Window
 
     private void UpdateStageDetails()
     {
+        if (!_demo)
+        {
+            ShowLiveStageDetails();
+            return;
+        }
+
         int index = StageList.SelectedIndex;
         if (index < 0 || index >= _stageDetails.Length)
             return;
@@ -509,7 +596,7 @@ public partial class StudioWindow : Window
     }
 
     private string ScoreTitleText()
-        => _workspace is null ? "Demo score" : ScoreFile.ReadTitle(_workspace.FolderPath) ?? "Demo score";
+        => _workspace is null ? "Composition score" : ScoreFile.ReadTitle(_workspace.FolderPath) ?? "Composition score";
 
     private void RefreshArtifacts()
     {
