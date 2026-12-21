@@ -63,6 +63,8 @@ For an EXE comparison, rerun the benchmark with `SAREGAMIDI_TESSERACT` set to th
 
 ## Development
 
+- [Composition studio mockups](docs/design/composition-studio.html) · [UX walkthrough](docs/design/WORKFLOW.md)
+
 - [Development plan](docs/development/DEVELOPMENT_PLAN.md)
 - [Coding style](docs/development/CODING_STYLE.md)
 - [Project memory](docs/development/PROJECT_MEMORY.md)

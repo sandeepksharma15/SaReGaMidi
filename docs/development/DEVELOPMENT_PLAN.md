@@ -1,27 +1,39 @@
 # SaReGaMidi development plan
 
-## Goal
+## Product milestone
 
-Bring a printed Bhatkhande composition into the Windows app as an editable score. Use the reviewed score for on-screen notation, printing, and MIDI export with separate melody and theka tracks. Mixcraft is the first DAW we will verify.
+A musician brings a recording or ordered notation scans into one offline Windows workspace, corrects a proposed composition, rehearses it, and exports an editable MIDI file for Mixcraft. The first development milestone is the **complete navigable WPF workflow with fixture data**. Implement the processing stages behind it in subsequent milestones.
 
-## Starting point
+[Open the interactive design](../design/composition-studio.html) · [Screen behaviour and musical decisions](../design/WORKFLOW.md)
 
-The .NET 11 WPF shell runs. `SaReGaMidi.Music` already provides relative swara pitch, Devanagari glyphs with Bhatkhande marks, and ten taal patterns. The first benchmark is the supplied three-page Dadra setting of “Ranjish Hi Sahi” and its accompanying notation legend.
+## Baseline reviewed
 
-## Milestones
+GitHub main at `c316e78`. The implementation already has two entry paths. The earlier scan-first milestones have become regression coverage.
 
-| Milestone | Build | Checkpoint |
+| Area | Working implementation | Gap for this milestone |
 | --- | --- | --- |
-| 1. One printed composition in the app | Add a small, UI-independent score model in `SaReGaMidi.Music`, a versioned score file, and a WPF view with basic entry and correction by maatra. Begin with the opening Dadra phrase to validate the model, then transcribe the notated sthayi and antara from all three pages. Save and reopen the work as one composition. Review it against the ordered source scans. | Open, edit, save, and reopen the composition. Check that notes and lyrics stay aligned across line and page breaks, the pickup lands in the correct place relative to sam, and ornaments and return cues remain visible. Record ambiguous readings for review. |
-| 2. Assisted transcription prototype | Add an offline Generate draft workflow for ordered scans. Use image geometry and local Hindi OCR to map printed rows and maatra cells into the existing score model. Flag uncertain readings and repeat cues for review. | Compare with the manually reviewed Ranjish Hi Sahi score and an unseen composition from the same book. Check swaras, marks, durations, lyric alignment, and page order. Measure how much correction the draft saves. |
-| 3. MIDI proof in Mixcraft | Export a Type 1 Standard MIDI File with named melody and theka tracks. Use an explicit Sa and tempo, and a separate mapping from bols to drum sounds. Start with a reviewed passage with unambiguous timing and repeat order. | Check pitch, onset, duration, rests, and cycle alignment automatically. In Mixcraft, verify the editable tracks, tempo, pickup, and alignment over several cycles. Check how the DAW grid represents Dadra. [MIDI Association](https://midi.org/standard-midi-files) · [Acoustica import guide](https://acoustica.kayako.com/article/713-how-do-i-import-mid-files-into-mixcraft) |
-| 4. Print and full export | Add print preview, pagination, and an export workflow for the reviewed composition. Expose Sa, tempo, and drum mapping in the UI. Give the user a clear way to resolve how printed return cues should be played. | Print the score and import the reviewed performance into Mixcraft. Check that reflow preserves notation, lyric alignment, and section boundaries. Check that the performance follows the agreed playback order. |
-| 5. Expand musical coverage | Prioritize features from more printed examples. Candidates include MIDI realization of meend, kan swar and khatka, compound theka bols, different percussion mappings, and additional taals and editions. Evaluate text and position extraction for selectable PDFs. | Add fixtures and listening checks as features are introduced. Revisit deeper DAW integration after using the MIDI workflow on real pieces. |
+| Scans | Ordered pages, bundled Hindi OCR, saved drafts, source review, glyph and lyric editing | Show import, recognition and recovery states within one workspace |
+| Audio | Media Foundation decode, solo or mixed import, four local ONNX HT-Demucs specialists, persisted stems, original/stem audition | Replace the yes/no separation prompt with an explicit source choice, stage progress and early audition |
+| Musical analysis | Principal pitch, relative Sa, local pulse/tempo estimates, drum events, dominant bass/other pitches and ornament cues | Free-time regions, editable anchors, meter/taal candidates, bass versus drone, source roles and optional raag evidence |
+| Editor and playback | Both sources feed the score editor. MIDI highlights notes. Recording Sa can be relabelled. Source audio can play separately. | One transport with Score, Original and synchronised Together modes. Resolve timing across pickups, repeats and free time |
+| Outputs | Scan melody/theka/chords/bass, solo melody, mixed melody/drums/other/bass. MIDI and notation PDF export exist | Workspace artifact history, provenance, stale-output indication and export destination feedback |
+| Distribution | Windows WPF on .NET 11, NuGet OCR with Hindi model and four ONNX models in Git LFS. Offline alpha workflow verifies model digests | Exercise first launch and all paths with the network disabled. Surface missing model, disk, duration and decoder limits before processing |
 
-## What the first score needs to preserve
+## Ordered backlog
 
-- **Timing and cycle position.** Keep exact fractions of a maatra, including the legend's halves, thirds, and 1½ + ½ example. Store the melody's entry relative to sam. Treat printed lines and pages as layout while retaining a way to locate passages in the source.
-- **Separate swara and lyric rows.** The legend distinguishes the swara dash for pitch continuation, the S-shaped lyric extender, and the asterisk for silence. Keep a printed blank available for review when its meaning is uncertain.
-- **Ornaments and return cues.** Preserve markings such as meend, kan swar, and khatka as notation in the first score. Keep a printed return cue and the instruction for remaining verses available for review. Decide the playback order with the reader before exporting those passages.
-- **Source conventions.** Use the supplied book's legend for this transcription. Consult Omenad's comparison and NIOS for context when working with another edition. Keep edition-specific typography out of the musical timing model. [Omenad comparison](https://omenad.net/articles/omeswarlipi.htm) · [NIOS notation chapter](https://digital.nios.ac.in/topic.php?id=242en)
-- **Performance settings.** Keep the score's pitches relative to Sa and its timing in maatras. Decide how maatras map to MIDI quarter notes during the Mixcraft proof. Register, tempo, and drum sounds can then be chosen for playback.
+| Priority and milestone | Deliverable | Exit check |
+| --- | --- | --- |
+| P0 · 1. UI vertical slice | Build home, ordered scans, recording setup, processing desk, musical review, shared editor and artifact list. Add the minimal Generate MIDI dialog. Use deterministic fixtures and an explicit demo mode. Start with existing WPF controls and shared theme resources. | A new user completes both routes by keyboard. Recordings allow solo bypass, cancel/retry, stem audition and Sa review. Scans go directly from OCR to the editor. Test restarts, dark/light contrast, scaling and narrow windows. |
+| P0 · 2. Connect existing engines | Route current importers, OCR, ONNX separation, score editing, MIDI and PDF through the new screens. Report real units of work, cache completed stages, keep source files immutable and manual edits recoverable. | Reopen both existing example workspaces. A failed stem can be retried. Cancel leaves no partial file labelled complete. Verify on a network-disabled machine with bundled models. |
+| P0 · 3. Timing and listening | Persist a source-time map per region with free, metered and uncertain states. Support beat/maatra anchors, sam/downbeat correction and pickup entry. Drive score, source, overlay, loops and seeks from a shared transport. | An unmetered intro followed by two tempi stays aligned at each reviewed anchor and after seek/loop. Measure drift against source timestamps. Provide an explicit export policy for free-time passages. |
+| P1 · 4. Lead, Sa and parts | Audition each stem. Let the musician pick vocal or instrumental lead. Estimate tonic with octave and fine tuning, separate sustained drone from moving bass, and expose pitch contours and uncertain instrumentation. | Relabelling Sa preserves source pitch and timing. Tonic transposition is a distinct playback action. Retain glides and octave marks through save/reopen. Allow multiple or unidentified instruments in Other. |
+| P1 · 5. Rhythm and optional raag | Rank Indian taal and Western meter independently by region. Fit accents, grouping and plausible cycle phase. Offer meter-only, unknown and manual entries. Add an opt-in raag candidate view once phrase-level evaluation supports it. | Dadra and a Western six-pulse example can yield different conclusions. Test khali, asymmetric cycles, layakari, tempo doubling and absent percussion. Raag suggestions show supporting phrases and an abstain option. |
+| P1 · 6. Export and release qualification | Revision-aware MIDI/PDF artifact entries, reopen/reveal files, final Mixcraft audition, offline packaging and performance checks. | Compare actual MIDI notes, parts, tempi and alignment to the reviewed composition. Confirm manual chords, bass, drum continuity, meend and lyric continuation on scan fixtures. Publish the supported operating envelope. |
+
+## How to choose an analysis engine
+
+Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.
+
+Compare local candidates on the same hardware and excerpts. Report pitch accuracy in cents and octave mistakes, tonic and octave separately, beat and sam timing error, cycle-phase errors, region boundary error, and false pulse detections during free time. For ornaments compare contours and endpoints by ear. For stems record lead leakage, lost attacks, listening preference, runtime and peak memory. Measure instrument/taal/raag precision at the confidence threshold actually shown, including how often the system abstains. Track musician correction time per recorded minute as the end-to-end measure.
+
+Agree quantitative release thresholds after measuring the baseline and annotator disagreement. Evaluate CPU-only first and make optional acceleration fail back gracefully. Adopt a new model or package only after checking redistribution terms, offline availability, installed size and a measurable improvement on held-out recordings. No model download or paid API should be necessary while a track is processing.

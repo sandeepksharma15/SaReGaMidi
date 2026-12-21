@@ -10,6 +10,10 @@
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
   </Folder>
+  <Folder Name="/docs/design/">
+    <File Path="docs/design/WORKFLOW.md" />
+    <File Path="docs/design/composition-studio.html" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/SaReGaMidi.Music/SaReGaMidi.Music.csproj" />
     <Project Path="src/SaReGaMidi.UI/SaReGaMidi.UI.csproj" />
