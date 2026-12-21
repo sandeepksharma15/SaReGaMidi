@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+
+namespace SaReGaMidi.UI;
+
+internal enum StudioScreen { Workspace, ScanIntake, TrackIntake, Processing, MusicalReview, Score, Artifacts }
+internal enum StudioSource { Scan, Mixed, Solo }
+internal enum StudioJobState { Idle, Running, Paused, Cancelled, Complete }
+
+internal sealed class StudioFlow
+{
+    internal static IReadOnlyList<string> Stages { get; } = Array.AsReadOnly(new[]
+    {
+        "Import & preparation", "Source separation", "Signal overview", "Rhythmic features", "Tempo & meter",
+        "Tonic detection", "Pitch tracking", "Taal analysis", "Raag candidates", "Post-processing"
+    });
+
+    internal StudioScreen Screen { get; private set; }
+    internal StudioSource Source { get; private set; }
+    internal StudioJobState Job { get; private set; }
+    internal int CompletedStages { get; private set; }
+    internal bool StemsReady => Source == StudioSource.Mixed && CompletedStages >= 2;
+    internal bool ScoreReady { get; private set; }
+
+    internal void Start(StudioSource source)
+    {
+        Source = source;
+        Screen = source == StudioSource.Scan ? StudioScreen.ScanIntake : StudioScreen.TrackIntake;
+        Job = StudioJobState.Idle;
+        CompletedStages = 0;
+        ScoreReady = false;
+    }
+
+    internal void ChangeTrackSource(StudioSource source)
+    {
+        if (Screen == StudioScreen.TrackIntake && source is StudioSource.Mixed or StudioSource.Solo && source != Source)
+            Start(source);
+    }
+
+    internal bool CanVisit(StudioScreen screen) => screen switch
+    {
+        StudioScreen.Workspace => true,
+        StudioScreen.ScanIntake => Source == StudioSource.Scan && (Screen != StudioScreen.Workspace || ScoreReady),
+        StudioScreen.TrackIntake => Source != StudioSource.Scan,
+        StudioScreen.Processing => Source != StudioSource.Scan && Job != StudioJobState.Idle,
+        StudioScreen.MusicalReview => Job == StudioJobState.Complete,
+        StudioScreen.Score or StudioScreen.Artifacts => ScoreReady,
+        _ => false
+    };
+
+    internal void Visit(StudioScreen screen)
+    {
+        if (CanVisit(screen))
+            Screen = screen;
+    }
+
+    internal void Process()
+    {
+        if (Screen != StudioScreen.TrackIntake || Source == StudioSource.Scan)
+            return;
+
+        if (Job == StudioJobState.Idle)
+            Job = StudioJobState.Running;
+        Screen = StudioScreen.Processing;
+    }
+
+    internal void Advance()
+    {
+        if (Job != StudioJobState.Running)
+            return;
+
+        CompletedStages++;
+        if (Source == StudioSource.Solo && CompletedStages == 1)
+            CompletedStages++;
+        if (CompletedStages == Stages.Count)
+            Job = StudioJobState.Complete;
+    }
+
+    internal void PauseOrResume()
+    {
+        if (Job == StudioJobState.Running)
+            Job = StudioJobState.Paused;
+        else if (Job is StudioJobState.Paused or StudioJobState.Cancelled)
+            Job = StudioJobState.Running;
+    }
+
+    internal void Cancel()
+    {
+        if (Job is StudioJobState.Running or StudioJobState.Paused)
+            Job = StudioJobState.Cancelled;
+    }
+
+    internal void OpenScore(StudioSource source)
+    {
+        Source = source;
+        ScoreReady = true;
+        Screen = StudioScreen.Score;
+    }
+}
