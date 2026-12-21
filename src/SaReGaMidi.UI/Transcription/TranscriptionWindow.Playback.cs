@@ -18,11 +18,12 @@ public partial class TranscriptionWindow
     private int _tempo = 90;
     private bool _loop;
     private bool _smoothChords;
+    private bool _demoOriginalPlaying;
 
     private MidiExportWindow? ChooseMidiSettings(CompositionScore score, bool playback)
     {
         MidiExportWindow options = new(score, _lastPassage, _sa, _tempo, playback, playback ? SelectedPhrase() : null,
-            _loop, _smoothChords) { Owner = this };
+            _loop, _smoothChords, generateInWorkspace: _studioDemo && !playback) { Owner = this };
         if (options.ShowDialog() != true)
             return null;
 
@@ -39,6 +40,16 @@ public partial class TranscriptionWindow
         return options;
     }
 
+    private void StopDemoOriginal()
+    {
+        if (!_demoOriginalPlaying)
+            return;
+
+        _demoOriginalPlaying = false;
+        SourceAudio.Stop();
+        PlayButton.Content = "▶  _Play";
+    }
+
     private async void Play_Click(object sender, RoutedEventArgs e)
     {
         if (_playbackCancellation is not null)
@@ -46,9 +57,26 @@ public partial class TranscriptionWindow
             _playbackCancellation.Cancel();
             return;
         }
+        if (_demoOriginalPlaying)
+        {
+            StopDemoOriginal();
+            return;
+        }
         if (_busy || !_canEdit || !CommitGrid())
             return;
 
+        bool demoTransport = _studioDemo && _workspace.RecordingPath is not null;
+        if (demoTransport && DemoTransport.SelectedIndex == 1)
+        {
+            _demoOriginalPlaying = true;
+            PlayButton.Content = "■  _Stop";
+            SourceAudio.Stop();
+            SourceAudio.Play();
+            StatusText.Text = "Playing the synthesized source.";
+            return;
+        }
+
+        bool together = demoTransport && DemoTransport.SelectedIndex == 2;
         try
         {
             CompositionScore score = BuildScore();
@@ -78,6 +106,13 @@ public partial class TranscriptionWindow
                 UpdateActions();
                 do
                 {
+                    if (together)
+                    {
+                        SourceAudio.Stop();
+                        // Demo source audio is rendered on the fixture's 90-maatra clock.
+                        SourceAudio.Position = TimeSpan.FromSeconds(options.Passage.StartMaatra * 2d / 3);
+                        SourceAudio.Play();
+                    }
                     await _audition.PlayAsync(midi, cancellation.Token, tick =>
                         HighlightPlayingSwara(starts.TryGetValue(tick, out var position) ? position : null), starts.ContainsKey);
                     if (_loop)
@@ -92,6 +127,8 @@ public partial class TranscriptionWindow
             }
             finally
             {
+                if (together)
+                    SourceAudio.Stop();
                 HighlightPlayingSwara(null);
                 _audition = null;
                 _playbackCancellation = null;

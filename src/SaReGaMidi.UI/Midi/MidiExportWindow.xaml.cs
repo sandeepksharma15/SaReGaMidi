@@ -8,7 +8,7 @@ namespace SaReGaMidi.UI;
 public partial class MidiExportWindow : Window
 {
     internal MidiExportWindow(CompositionScore score, ScorePass? previousPassage, int sa, int tempo, bool playback,
-        ScorePass? selection, bool loop, bool smoothChords)
+        ScorePass? selection, bool loop, bool smoothChords, bool generateInWorkspace = false)
     {
         InitializeComponent();
         HarmonyBox.SelectedIndex = smoothChords ? 1 : 0;
@@ -26,6 +26,11 @@ public partial class MidiExportWindow : Window
                 TempoBox.Visibility = Visibility.Collapsed;
                 RecordedTempoText.Visibility = Visibility.Visible;
             }
+        }
+        if (generateInWorkspace)
+        {
+            Title = "Generate MIDI";
+            ContinueButton.Content = "_Generate MIDI";
         }
         if (playback)
         {

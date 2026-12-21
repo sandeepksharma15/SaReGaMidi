@@ -20,11 +20,13 @@ internal sealed class StudioFlow
     internal StudioJobState Job { get; private set; }
     internal int CompletedStages { get; private set; }
     internal bool StemsReady => Source == StudioSource.Mixed && CompletedStages >= 2;
+    internal bool HasSource { get; private set; }
     internal bool ScoreReady { get; private set; }
 
     internal void Start(StudioSource source)
     {
         Source = source;
+        HasSource = true;
         Screen = source == StudioSource.Scan ? StudioScreen.ScanIntake : StudioScreen.TrackIntake;
         Job = StudioJobState.Idle;
         CompletedStages = 0;
@@ -40,8 +42,8 @@ internal sealed class StudioFlow
     internal bool CanVisit(StudioScreen screen) => screen switch
     {
         StudioScreen.Workspace => true,
-        StudioScreen.ScanIntake => Source == StudioSource.Scan && (Screen != StudioScreen.Workspace || ScoreReady),
-        StudioScreen.TrackIntake => Source != StudioSource.Scan,
+        StudioScreen.ScanIntake => HasSource && Source == StudioSource.Scan,
+        StudioScreen.TrackIntake => HasSource && Source != StudioSource.Scan,
         StudioScreen.Processing => Source != StudioSource.Scan && Job != StudioJobState.Idle,
         StudioScreen.MusicalReview => Job == StudioJobState.Complete,
         StudioScreen.Score or StudioScreen.Artifacts => ScoreReady,
@@ -88,6 +90,14 @@ internal sealed class StudioFlow
     {
         if (Job is StudioJobState.Running or StudioJobState.Paused)
             Job = StudioJobState.Cancelled;
+    }
+
+    internal void ResumeScore(StudioSource source)
+    {
+        Job = StudioJobState.Idle;
+        CompletedStages = 0;
+        OpenScore(source);
+        HasSource = false;
     }
 
     internal void OpenScore(StudioSource source)

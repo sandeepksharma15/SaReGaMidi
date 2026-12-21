@@ -18,6 +18,7 @@ public partial class TranscriptionWindow : Window
 
     private readonly CompositionWorkspace _workspace;
     private readonly ScoreFile _scoreFile;
+    private readonly bool _studioDemo;
     private readonly ObservableCollection<TranscriptionRow> _rows = [];
     private readonly List<PassSelection> _passes = [];
     private bool _busy;
@@ -30,11 +31,24 @@ public partial class TranscriptionWindow : Window
 
     #region Constructors
 
-    internal TranscriptionWindow(CompositionWorkspace workspace, int selectedPage)
+    internal TranscriptionWindow(CompositionWorkspace workspace, int selectedPage, bool studioDemo = false)
     {
         _workspace = workspace;
+        _studioDemo = studioDemo;
         _scoreFile = new ScoreFile(workspace.FolderPath, workspace.Pages.Count);
         InitializeComponent();
+        if (_studioDemo)
+        {
+            EditorHeading.Text = "Score · Demo";
+            ExportButton.Content = "Generate _MIDI…";
+            BackToStudioButton.Visibility = Visibility.Visible;
+            Grid.SetColumn(SourcePanel, 2);
+            Grid.SetColumn(EditorPanel, 0);
+            FirstPane.MinWidth = 500;
+            FirstPane.Width = new GridLength(3, GridUnitType.Star);
+            SecondPane.MinWidth = 220;
+            SecondPane.Width = new GridLength(2, GridUnitType.Star);
+        }
 
         SourcePages.ItemsSource = workspace.Pages.Select((page, index) => $"{index + 1:D2}   {page.OriginalName}").ToArray();
         SourcePages.SelectedIndex = Math.Max(0, selectedPage);
@@ -42,6 +56,8 @@ public partial class TranscriptionWindow : Window
             : TaalCatalog.All.Prepend(TaalCatalog.RecordingGrid);
         if (workspace.RecordingPath is string recording)
         {
+            if (_studioDemo)
+                DemoTransport.Visibility = Visibility.Visible;
             SourcePages.Visibility = Visibility.Collapsed;
             ScanScroll.Visibility = Visibility.Collapsed;
             RecordingPanel.Visibility = Visibility.Visible;
@@ -81,6 +97,8 @@ public partial class TranscriptionWindow : Window
 
     internal bool Saved { get; private set; }
 
+    internal bool GeneratedDemoMidi { get; private set; }
+
     #endregion
 
     #region Methods
@@ -117,7 +135,7 @@ public partial class TranscriptionWindow : Window
                 DisplayScore(score);
 
             _canEdit = true;
-            GenerateDraftButton.Visibility = _workspace.RecordingPath is null ? Visibility.Visible : Visibility.Collapsed;
+            GenerateDraftButton.Visibility = _workspace.RecordingPath is null && !_studioDemo ? Visibility.Visible : Visibility.Collapsed;
             ReferenceButton.Visibility = score is null && RanjishHiSahiDraft.Matches(_workspace.Pages)
                 ? Visibility.Visible : Visibility.Collapsed;
             StatusText.Text = score is null
@@ -144,6 +162,7 @@ public partial class TranscriptionWindow : Window
         if (RecordingSourceBox.SelectedItem is not RecordingSource source)
             return;
 
+        StopDemoOriginal();
         SourceAudio.Stop();
         SourceAudio.Source = new Uri(source.Path);
     }
@@ -163,7 +182,12 @@ public partial class TranscriptionWindow : Window
     }
 
     private void SourceAudio_MediaFailed(object sender, ExceptionRoutedEventArgs e)
-        => StatusText.Text = $"Could not play the source recording. {e.ErrorException.Message}";
+    {
+        StopDemoOriginal();
+        StatusText.Text = $"Could not play the source recording. {e.ErrorException.Message}";
+    }
+
+    private void SourceAudio_MediaEnded(object sender, RoutedEventArgs e) => StopDemoOriginal();
 
     private void Reference_Click(object sender, RoutedEventArgs e)
     {
@@ -180,6 +204,8 @@ public partial class TranscriptionWindow : Window
         StatusText.Text = "Draft loaded for all three pages. Review uncertain swaras, ornaments, and return cues before saving.";
     }
 
+    private void BackToStudio_Click(object sender, RoutedEventArgs e) => Close();
+
     private void ExportMidi_Click(object sender, RoutedEventArgs e)
     {
         if (!_canEdit || _busy || !CommitGrid())
@@ -195,25 +221,39 @@ public partial class TranscriptionWindow : Window
                 rareCutoff: (int)RareCutoff.Value, smoothChords: options.SmoothChords);
             string folder = Path.Combine(_workspace.FolderPath, "artifacts");
             Directory.CreateDirectory(folder);
-            Microsoft.Win32.SaveFileDialog dialog = new()
+            string title = string.Join("_", score.Title.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+            if (string.IsNullOrEmpty(title))
+                title = "Composition";
+            string destination;
+            if (_studioDemo)
             {
-                Title = "Export MIDI", InitialDirectory = folder, Filter = "MIDI file (*.mid)|*.mid",
-                DefaultExt = ".mid", FileName = string.Join("_", score.Title.Split(Path.GetInvalidFileNameChars()))
-            };
-            if (dialog.ShowDialog(this) != true)
-                return;
+                string suffix = Guid.NewGuid().ToString("N")[..8];
+                destination = Path.Combine(folder, $"Demo-{DateTime.Now:yyyyMMdd-HHmmss}-{suffix}.mid");
+            }
+            else
+            {
+                Microsoft.Win32.SaveFileDialog dialog = new()
+                {
+                    Title = "Export MIDI", InitialDirectory = folder, Filter = "MIDI file (*.mid)|*.mid",
+                    DefaultExt = ".mid", FileName = title
+                };
+                if (dialog.ShowDialog(this) != true)
+                    return;
+                destination = dialog.FileName;
+            }
 
-            string temporary = Path.Combine(Path.GetDirectoryName(dialog.FileName)!, $"{Guid.NewGuid():N}.tmp");
+            string temporary = Path.Combine(Path.GetDirectoryName(destination)!, $"{Guid.NewGuid():N}.tmp");
             try
             {
                 File.WriteAllBytes(temporary, midi);
-                File.Move(temporary, dialog.FileName, true);
+                File.Move(temporary, destination, overwrite: !_studioDemo);
             }
             finally
             {
                 File.Delete(temporary);
             }
-            StatusText.Text = $"Exported MIDI to {dialog.FileName}";
+            GeneratedDemoMidi = _studioDemo;
+            StatusText.Text = $"Exported MIDI to {destination}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or ArgumentException or OverflowException)

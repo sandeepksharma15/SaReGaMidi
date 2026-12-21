@@ -24,6 +24,7 @@
                     <TextBlock Text="SaReGaMidi" FontWeight="SemiBold" FontSize="18" Margin="10,0,0,0" />
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="_Studio demo" Style="{StaticResource ActionButton}" Click="StudioDemo_Click" Margin="0,0,12,0" />
                     <Button x:Name="OpenWorkspaceButton" Style="{StaticResource ActionButton}" Click="OpenWorkspace_Click" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" Margin="0,0,8,0" />
@@ -43,26 +44,43 @@
         </Border>
 
         <Grid x:Name="WorkspacePanel" Margin="24">
-            <Border x:Name="WelcomeCard" Style="{StaticResource Card}" MaxWidth="540"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="34">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Icon}" Foreground="{DynamicResource AccentBrush}"
-                               FontSize="30" Text="&#xE8B7;" Margin="0,0,0,14" />
-                    <TextBlock Text="Bring in a composition" Style="{StaticResource Heading}" />
-                    <TextBlock Text="Start with a recording or scanned Bhatkhande notation."
-                               Style="{StaticResource MutedText}" Margin="0,8,0,20" />
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="StartImportButton" Style="{StaticResource PrimaryButton}" Click="ImportComposition_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8E5;" Margin="0,0,8,0" />
-                                <AccessText Text="_Import scans" />
+            <ScrollViewer x:Name="WelcomeCard" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel MaxWidth="1100" Margin="8,12,8,0">
+                    <TextBlock Text="Start a composition" Style="{StaticResource Heading}" FontFamily="Georgia"
+                               FontSize="36" TextWrapping="Wrap" />
+                    <TextBlock Text="Choose the source you want to bring into the score editor."
+                               Style="{StaticResource MutedText}" Margin="0,8,0,24" TextWrapping="Wrap" />
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="14" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="16">
+                            <StackPanel>
+                                <Border Background="#EFE6D1" CornerRadius="6" Padding="8" Margin="0,0,0,12">
+                                    <TextBlock Text="म   म   ग   सा   │   म   प" Foreground="#302920" HorizontalAlignment="Center"
+                                               FontFamily="Nirmala UI" FontSize="22" TextWrapping="Wrap" />
+                                </Border>
+                                <TextBlock Text="Scanned notation" FontFamily="Georgia" FontSize="23" TextWrapping="Wrap" />
+                                <TextBlock Text="Order printed pages and review swaras beside the scan."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                                <Button x:Name="StartImportButton" Content="Import _pages" Click="ImportComposition_Click"
+                                        Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
                             </StackPanel>
-                        </Button>
-                        <Button x:Name="StartRecordingButton" Content="Import _recording" Click="ImportRecording_Click"
-                                Style="{StaticResource ActionButton}" Margin="8,0,0,0" />
-                    </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
+                            <StackPanel>
+                                <Viewbox Stretch="Fill" Height="46" Margin="0,0,0,12">
+                                    <Polyline Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                              Points="0,18 8,16 16,22 24,8 32,29 40,11 48,18 56,14 64,25 72,7 80,29 88,12 96,19 104,16 112,21 120,9 128,27 136,11 144,19 152,15 160,18" />
+                                </Viewbox>
+                                <TextBlock Text="Recorded track" FontFamily="Georgia" FontSize="23" TextWrapping="Wrap" />
+                                <TextBlock Text="Separate parts and review the melody and timing."
+                                           Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                                <Button x:Name="StartRecordingButton" Content="Import _recording" Click="ImportRecording_Click"
+                                        Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </StackPanel>
-            </Border>
+            </ScrollViewer>
 
             <Grid x:Name="ReviewPanel" Visibility="Collapsed">
                 <Grid.RowDefinitions>

@@ -66,6 +66,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StudioDemo_Click(object sender, RoutedEventArgs e)
+    {
+        App application = (App)Application.Current;
+        StudioWindow studio = new(application.Settings.WorkFolder) { Owner = this };
+        studio.ShowDialog();
+    }
+
     private void ImportComposition_Click(object sender, RoutedEventArgs e)
     {
         App application = (App)Application.Current;
