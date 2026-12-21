@@ -30,6 +30,12 @@ GitHub main at `c316e78`. The implementation already has two entry paths. The ea
 | P1 · 5. Rhythm and optional raag | Rank Indian taal and Western meter independently by region. Fit accents, grouping and plausible cycle phase. Offer meter-only, unknown and manual entries. Add an opt-in raag candidate view once phrase-level evaluation supports it. | Dadra and a Western six-pulse example can yield different conclusions. Test khali, asymmetric cycles, layakari, tempo doubling and absent percussion. Raag suggestions show supporting phrases and an abstain option. |
 | P1 · 6. Export and release qualification | Revision-aware MIDI/PDF artifact entries, reopen/reveal files, final Mixcraft audition, offline packaging and performance checks. | Compare actual MIDI notes, parts, tempi and alignment to the reviewed composition. Confirm manual chords, bass, drum continuity, meend and lyric continuation on scan fixtures. Publish the supported operating envelope. |
 
+## P0.1 implementation and verification
+
+Open **Studio demo** from the desktop toolbar to run the two fixture routes. It saves demo scores separately from normal workspaces. The portable checks cover page order, processing pause and retry, solo bypass, chosen Sa, tempo changes, and MIDI tracks for both routes. The supplied MP3s and scans are regression inputs for decoding and OCR. The score and source audition in Together use fixture timing.
+
+Use the review script in [the workflow design](../design/WORKFLOW.md) on Windows to check keyboard navigation, restart and resume, both themes, and display scaling before signing off the UI exit check. P0.2 connects the real processing engines to the studio screens.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

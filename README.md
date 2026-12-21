@@ -19,6 +19,16 @@ dotnet build SaReGaMidi.slnx
 dotnet run --project src/SaReGaMidi.UI
 ```
 
+## Explore the composition studio demo
+
+Choose **Studio demo** from the WPF toolbar. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
+
+- **Scans**: select a page, change its reading order or rotate it, then build the example OCR draft and open the shared score editor.
+- **Recording**: choose Mixed or Solo, start processing, and try Pause, Resume or Cancel and Retry. The mixed route unlocks the four stem auditions. Solo bypasses separation.
+- **Review and export**: set the two BPMs, choose Sa and the lead, then build the composition. In the editor, save score changes and select **Generate MIDI**. Use **Back to studio** to view and open the output in Artifacts. Resume a saved demo score after restarting.
+
+The demo uses example analysis data. Its Together transport starts the fixture audio and score together. Region-aligned seeking and drift correction are planned in the timing milestone. Use **Import pages** or **Import recording** on the normal workspace for the existing offline engines.
+
 ## Import a recording
 
 Choose **Import recording** and select a WAV, MP3, M4A, FLAC, or other file supported by Windows Media Foundation. For a solo recording or an isolated vocal, answer **No** to stem separation. For a mixed song, choose **Yes** to run all four HT-Demucs specialists locally and save the separated audio with the workspace. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
