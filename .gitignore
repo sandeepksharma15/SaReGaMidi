@@ -426,4 +426,4 @@ FodyWeavers.xsd
 #*.lscache
 
 # Local Git LFS model staged from SaNiDhaPa
-/src/SaReGaMidi.UI/Models/htdemucs_ft_vocals.onnx
+/src/SaReGaMidi.UI/Models/htdemucs_ft_*.onnx

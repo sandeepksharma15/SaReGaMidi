@@ -24,6 +24,7 @@ public partial class TranscriptionWindow : Window
     private bool _canEdit;
     private bool _dirty;
     private int? _recordingSa;
+    private bool _hasRecordingStems;
 
     #endregion
 
@@ -46,8 +47,19 @@ public partial class TranscriptionWindow : Window
             RecordingPanel.Visibility = Visibility.Visible;
             RecordingTitle.Text = workspace.RecordingName;
             SourceAudio.Source = new Uri(recording);
-            if (File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "vocals.wav")))
-                IsolatedVocalBox.Visibility = Visibility.Visible;
+            List<RecordingSource> sources = [new("Original recording", recording)];
+            foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+            {
+                string path = Path.Combine(Path.GetDirectoryName(recording)!, $"{DemucsSeparation.StemName(stem)}.wav");
+                if (File.Exists(path))
+                    sources.Add(new RecordingSource(stem == RecordingStem.Other ? "Other instruments" : stem.ToString(), path));
+            }
+            if (sources.Count > 1)
+            {
+                RecordingSourceBox.ItemsSource = sources;
+                RecordingSourceBox.SelectedIndex = 0;
+                RecordingSourceBox.Visibility = Visibility.Visible;
+            }
             ThekaBox.IsChecked = false;
             ChordsBox.IsChecked = false;
             BassBox.IsChecked = false;
@@ -125,12 +137,15 @@ public partial class TranscriptionWindow : Window
         }
     }
 
-    private void IsolatedVocal_Click(object sender, RoutedEventArgs e)
+    private sealed record RecordingSource(string Label, string Path);
+
+    private void RecordingSource_Changed(object sender, SelectionChangedEventArgs e)
     {
-        string recording = _workspace.RecordingPath!;
+        if (RecordingSourceBox.SelectedItem is not RecordingSource source)
+            return;
+
         SourceAudio.Stop();
-        SourceAudio.Source = new Uri(IsolatedVocalBox.IsChecked == true
-            ? Path.Combine(Path.GetDirectoryName(recording)!, "vocals.wav") : recording);
+        SourceAudio.Source = new Uri(source.Path);
     }
 
     private void PlaySource_Click(object sender, RoutedEventArgs e)
@@ -247,6 +262,14 @@ public partial class TranscriptionWindow : Window
             _recordingSa = sa;
             AnalysisSa.SelectedIndex = sa - 48;
         }
+        _hasRecordingStems = score.HasRecordingStems;
+        if (_hasRecordingStems)
+        {
+            ThekaBox.Content = "Drums";
+            ChordsBox.Content = "Other";
+            ThekaBox.IsChecked = ChordsBox.IsChecked = BassBox.IsChecked = true;
+            ThekaBox.IsEnabled = ChordsBox.IsEnabled = BassBox.IsEnabled = true;
+        }
         if (score.RecordingTempo is int tempo)
             _tempo = tempo;
 
@@ -266,6 +289,7 @@ public partial class TranscriptionWindow : Window
                     Section = RanjishHiSahiDraft.DisplaySectionName(section.Name),
                     StartBeat = startBeat,
                     RecordingBpm = section.RecordingBpm,
+                    StemNotes = maatra.StemNotes,
                     Swaras = maatra.Swaras.Count == 0 ? string.Empty : MaatraNotation.Format(maatra.Swaras),
                     IsBlank = maatra.Swaras.Count == 0,
                     BorrowedFrom = maatra.BorrowedFrom is int source ? _rows[source] : null,
@@ -320,6 +344,7 @@ public partial class TranscriptionWindow : Window
                 maatras.Add(new ScoreMaatra(row.SourcePage, events, row.Lyrics, row.Annotation)
                 {
                     ShowGrouping = row.ShowGrouping,
+                    StemNotes = row.StemNotes,
                     Chord = index == chordIndex ? chord : row.Chord,
                     StartsPrintedLine = row.StartsPrintedLine,
                     BorrowedFrom = events.Count == 0 && row.BorrowedFrom is TranscriptionRow source
@@ -335,6 +360,7 @@ public partial class TranscriptionWindow : Window
         return new CompositionScore(TitleBox.Text.Trim(), taal.Name, sections.AsReadOnly())
         {
             RecordingSa = _recordingSa,
+            HasRecordingStems = _hasRecordingStems,
             RecordingTempo = _workspace.RecordingPath is null ? null : _tempo,
             Passes = _passes.Select(pass =>
             {

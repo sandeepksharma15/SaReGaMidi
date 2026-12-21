@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using NAudio.Midi;
 using SaReGaMidi.UI;
@@ -129,6 +129,65 @@ public sealed class RecordingTranscriptionTests
         ScoreSection section = Assert.Single(score.Sections);
         Assert.Null(section.RecordingBpm);
         Assert.Contains(section.Maatras, maatra => maatra.Annotation.Contains($"Possible {expected}.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Create_SeparatedStems_RoundTripsAndExportsIndependentChannels()
+    {
+        const int rate = RecordingTranscription.SampleRate;
+        float[] drums = new float[rate * 3];
+        for (int pulse = 2000; pulse < drums.Length; pulse += 4000)
+        {
+            for (int frame = 0; frame < 200; frame++)
+                drums[pulse + frame] = (float)(0.7 * Math.Sin(2 * Math.PI * 76 * frame / rate) * (200 - frame) / 200);
+        }
+
+        Dictionary<RecordingStem, float[]> stems = new()
+        {
+            [RecordingStem.Bass] = Tone(55),
+            [RecordingStem.Drums] = drums,
+            [RecordingStem.Other] = Tone(329.628)
+        };
+        CompositionScore score = RecordingTranscription.Create(new float[drums.Length], "Instrumental recording",
+            TestContext.Current.CancellationToken, accompaniment: stems);
+
+        DirectoryInfo folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            ScoreFile file = new(folder.FullName, 0);
+            await file.SaveAsync(score);
+            CompositionScore loaded = Assert.IsType<CompositionScore>(await file.LoadAsync());
+            Assert.True(loaded.HasRecordingStems);
+            Assert.Equal(60, loaded.RecordingSa);
+            int length = loaded.Sections.Sum(section => section.Maatras.Count);
+            byte[] rendered = MidiScoreExport.Render(loaded, new ScorePass("Whole recording", 0, length), 62, 90);
+            MidiFile midi = new(new MemoryStream(rendered), true);
+            Assert.Equal(4, midi.Tracks);
+            Assert.Empty(Attacks(midi, 0));
+            Assert.NotEmpty(Attacks(midi, 1));
+            Assert.All(Attacks(midi, 1), note =>
+            {
+                Assert.Equal(10, note.Channel);
+                Assert.Equal(36, note.NoteNumber);
+            });
+            Assert.Contains(Attacks(midi, 2), note => note.Channel == 2 && note.NoteNumber == 66);
+            Assert.Contains(Attacks(midi, 3), note => note.Channel == 3 && note.NoteNumber == 35);
+
+            byte[] excerpt = MidiScoreExport.Render(loaded, new ScorePass("Excerpt", 1, 1), 60, 90);
+            MidiFile excerptFile = new(new MemoryStream(excerpt), true);
+            Assert.Contains(Attacks(excerptFile, 3), note => note.NoteNumber == 33
+                && note.AbsoluteTime == 0 && note.NoteLength <= 960);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        static float[] Tone(double hertz) => Enumerable.Range(0, rate * 3)
+            .Select(sample => (float)(0.3 * Math.Sin(2 * Math.PI * hertz * sample / rate))).ToArray();
+
+        static IEnumerable<NoteOnEvent> Attacks(MidiFile midi, int track)
+            => midi.Events[track].OfType<NoteOnEvent>().Where(note => note.Velocity > 0);
     }
 
     [Fact]

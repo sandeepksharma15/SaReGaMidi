@@ -107,25 +107,29 @@ public partial class MainWindow : Window
             return;
 
         MessageBoxResult inputType = MessageBox.Show(this,
-            "Separate the vocal from a mixed recording? Choose No for a solo recording or an already isolated vocal.",
+            "Separate vocals, drums, bass and other instruments from this mixed recording? Choose No for a solo recording or an already isolated vocal.",
             "Recording source", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (inputType == MessageBoxResult.Cancel)
             return;
 
-        string? modelPath = null;
+        string? modelFolder = null;
         if (inputType == MessageBoxResult.Yes)
         {
-            modelPath = Path.Combine(AppContext.BaseDirectory, "Models", VocalSeparation.ModelFileName);
-            if (!File.Exists(modelPath))
+            modelFolder = Path.Combine(AppContext.BaseDirectory, "Models");
+            if (!DemucsSeparation.HasAllModels(modelFolder))
             {
-                Microsoft.Win32.OpenFileDialog modelPicker = new()
+                Microsoft.Win32.OpenFolderDialog modelPicker = new()
                 {
-                    Title = "Select the local SaNiDhaPa HT-Demucs vocal model",
-                    Filter = "HT-Demucs vocal specialist|htdemucs_ft_vocals.onnx|ONNX model|*.onnx"
+                    Title = "Select the local folder containing all four HT-Demucs models"
                 };
                 if (modelPicker.ShowDialog(this) != true)
                     return;
-                modelPath = modelPicker.FileName;
+                modelFolder = modelPicker.FolderName;
+                if (!DemucsSeparation.HasAllModels(modelFolder))
+                {
+                    StatusText.Text = "That folder needs the vocals, drums, bass and other HT-Demucs ONNX files.";
+                    return;
+                }
             }
         }
 
@@ -137,12 +141,12 @@ public partial class MainWindow : Window
         WorkspacePanel.IsEnabled = false;
         CancelRecordingButton.IsEnabled = true;
         RecordingProgressItem.Visibility = Visibility.Visible;
-        StatusText.Text = modelPath is null ? "Analyzing melody…" : "Separating vocals and analyzing melody…";
+        StatusText.Text = modelFolder is null ? "Analyzing melody…" : "Separating and transcribing four stems locally…";
         CompositionWorkspace? imported = null;
         try
         {
             imported = await CompositionWorkspace.ImportRecordingAsync(application.Settings.WorkFolder,
-                picker.FileName, (path, token) => RecordingAudio.Analyze(path, title, modelPath, token), cancellation.Token);
+                picker.FileName, (path, token) => RecordingAudio.Analyze(path, title, modelFolder, token), cancellation.Token);
             ShowWorkspace(imported);
             StatusText.Text = "Recording draft saved. Review the melody against the source audio.";
             RememberWorkspace(application, imported);

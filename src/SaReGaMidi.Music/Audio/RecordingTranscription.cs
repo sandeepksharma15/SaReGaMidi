@@ -18,17 +18,21 @@ public static class RecordingTranscription
     private const int Window = 320;
     private const int MinLag = 8;
     private const int MaxLag = 123;
-    private const int UnitsPerMaatra = 12;
+    private const int UnitsPerMaatra = RecordingStemNote.UnitsPerMaatra;
     private static readonly double[] _layakariRatios = [1.5, 2, 4];
 
     public static CompositionScore Create(float[] samples, string title, CancellationToken cancellationToken = default,
-        float[]? pulseSource = null)
+        float[]? pulseSource = null, IReadOnlyDictionary<RecordingStem, float[]>? accompaniment = null)
     {
+        if (accompaniment?.Keys.Any(stem => stem is not (RecordingStem.Bass or RecordingStem.Drums or RecordingStem.Other)) == true)
+            throw new ArgumentException("The accompaniment must contain bass, drums or other stems.", nameof(accompaniment));
+
         double[] pitches = RecordingOrnaments.Smooth(TrackPitch(samples, cancellationToken));
         IReadOnlyList<RecordingOrnaments.Oscillation> oscillations = RecordingOrnaments.FindOscillations(pitches);
         List<PitchRun> runs = GroupPitches(pitches);
         PitchRun[] stable = runs.Where(run => run.Note.HasValue && run.Length >= 10).ToArray();
-        if (stable.Length == 0 && oscillations.Count == 0)
+        bool hasMelody = stable.Length > 0 || oscillations.Count > 0;
+        if (!hasMelody && accompaniment is null)
             throw new ArgumentException("No sustained melody pitch was found. Try a clear solo voice or isolated vocal track.");
 
         int center;
@@ -39,13 +43,19 @@ public static class RecordingTranscription
             tonicClass = stable.GroupBy(run => run.Note!.Value % 12)
                 .MaxBy(group => group.Sum(run => run.Length))!.Key;
         }
-        else
+        else if (hasMelody)
         {
             // A sustained oscillation can cross every pitch bin before a stable run forms.
             double[] voiced = pitches.Where(pitch => pitch > 0).Order().ToArray();
             center = (int)Math.Round(voiced[voiced.Length / 2]);
             tonicClass = center % 12;
             stable = runs.Where(run => run.Note.HasValue).ToArray();
+        }
+        else
+        {
+            center = 60;
+            tonicClass = 0;
+            runs = [new PitchRun(null, 0, pitches.Length)];
         }
         int sa = Enumerable.Range(48, 36).Where(note => note % 12 == tonicClass)
             .OrderBy(note => stable.Sum(run => run.Note < note - 12 || run.Note > note + 23 ? run.Length : 0))
@@ -164,9 +174,37 @@ public static class RecordingTranscription
         if (remaining > 0)
             beats[^1].Add(new SwaraEvent(SwaraEventKind.Silence, null, new MaatraFraction(remaining, UnitsPerMaatra)));
 
+        List<RecordingStemNote>?[] partNotes = new List<RecordingStemNote>?[beats.Length];
+        if (accompaniment is not null)
+        {
+            foreach ((RecordingStem stem, float[] audio) in accompaniment)
+            {
+                IEnumerable<StemEvent> events = stem == RecordingStem.Drums
+                    ? RecordingPercussion.Detect(audio, cancellationToken)
+                    : ReadPitchedStem(audio, stem, cancellationToken);
+                foreach (StemEvent note in events)
+                {
+                    int start = Quantize(note.Start);
+                    int end = Math.Min(Quantize(note.End), beats.Length * UnitsPerMaatra);
+                    if (stem == RecordingStem.Drums && end == start && start < beats.Length * UnitsPerMaatra)
+                        end++;
+                    if (start < end)
+                    {
+                        (partNotes[start / UnitsPerMaatra] ??= []).Add(new RecordingStemNote(
+                            stem, note.Note, note.Velocity, start % UnitsPerMaatra, end - start));
+                    }
+                }
+            }
+        }
+
+        string firstCue = hasMelody ? "Review estimated Sa, timing and ornaments against the recording."
+            : "No sustained vocal pitch was detected. Review the separated accompaniment.";
         ScoreMaatra[] maatras = beats.Select((events, index) =>
             new ScoreMaatra(0, events, string.Empty, cues.GetValueOrDefault(index)
-                ?? (index == 0 ? "Review estimated Sa, timing and ornaments against the recording." : string.Empty))).ToArray();
+                ?? (index == 0 ? firstCue : string.Empty))
+            {
+                StemNotes = partNotes[index]
+            }).ToArray();
         List<ScoreSection> sections = [];
         for (int index = 0; index < timing.Count; index++)
         {
@@ -198,6 +236,7 @@ public static class RecordingTranscription
         return new CompositionScore(title, TaalCatalog.RecordingGrid.Name, sections)
         {
             RecordingSa = sa,
+            HasRecordingStems = accompaniment is not null,
             RecordingTempo = (int)Math.Round(timing[0].Bpm)
         };
     }
@@ -212,28 +251,41 @@ public static class RecordingTranscription
         return new SwaraPitch((Swara)(shifted % 12), (Saptak)(shifted / 12 - 1));
     }
 
-    private static double[] TrackPitch(float[] samples, CancellationToken cancellationToken)
+    private static IEnumerable<StemEvent> ReadPitchedStem(float[] audio, RecordingStem stem,
+        CancellationToken cancellationToken)
     {
+        foreach (PitchRun run in GroupPitches(TrackPitch(audio, cancellationToken, stem == RecordingStem.Bass)))
+        {
+            if (run.Length >= 8 && run.Note is >= 0 and <= 127)
+                yield return new StemEvent(run.Start, run.End, run.Note.Value, 82);
+        }
+    }
+
+    private static double[] TrackPitch(float[] samples, CancellationToken cancellationToken, bool bass = false)
+    {
+        int window = bass ? 480 : Window;
+        int minLag = bass ? 24 : MinLag;
+        int maxLag = bass ? 270 : MaxLag;
         double[] pitches = new double[(samples.Length + Hop - 1) / Hop];
-        double[] difference = new double[MaxLag + 1];
+        double[] difference = new double[maxLag + 1];
         for (int frame = 0; frame < pitches.Length; frame++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int start = frame * Hop - Window / 2;
-            if (start < 0 || start + Window + MaxLag > samples.Length)
+            int start = frame * Hop - window / 2;
+            if (start < 0 || start + window + maxLag > samples.Length)
                 continue;
 
             double power = 0;
             for (int index = 0; index < Window; index++)
                 power += samples[start + index] * samples[start + index];
-            if (power < Window * 0.000004)
+            if (power < window * 0.000004)
                 continue;
 
             double sum = 0;
-            for (int lag = 1; lag <= MaxLag; lag++)
+            for (int lag = 1; lag <= maxLag; lag++)
             {
                 double error = 0;
-                for (int index = start; index < start + Window; index++)
+                for (int index = start; index < start + window; index++)
                 {
                     double delta = samples[index] - samples[index + lag];
                     error += delta * delta;
@@ -242,7 +294,7 @@ public static class RecordingTranscription
                 difference[lag] = sum > 0 ? error * lag / sum : 1;
 
                 int candidate = lag - 1;
-                if (candidate < MinLag || difference[candidate] > 0.16 || difference[candidate] > difference[lag]
+                if (candidate < minLag || difference[candidate] > 0.16 || difference[candidate] > difference[lag]
                     || difference[candidate] > difference[candidate - 1])
                     continue;
 

@@ -1,22 +1,29 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
-/// <summary>Runs the local SaNiDhaPa HT-Demucs vocal specialist with overlapping input windows.</summary>
-internal static class VocalSeparation
+/// <summary>Runs the local SaNiDhaPa HT-Demucs stem specialists with overlapping input windows.</summary>
+internal static class DemucsSeparation
 {
     internal const int SampleRate = 44100;
-    internal const string ModelFileName = "htdemucs_ft_vocals.onnx";
-
     private const int SegmentFrames = 343980;
     private const int Stride = SegmentFrames * 3 / 4;
-    private const int VocalIndex = 3;
 
-    internal static float[] Extract(float[] stereo, string modelPath, CancellationToken cancellationToken)
+    internal static string StemName(RecordingStem stem) => stem.ToString().ToLowerInvariant();
+
+    internal static string ModelPath(string folder, RecordingStem stem)
+        => Path.Combine(folder, $"htdemucs_ft_{StemName(stem)}.onnx");
+
+    internal static bool HasAllModels(string folder)
+        => Enum.GetValues<RecordingStem>().All(stem => File.Exists(ModelPath(folder, stem)));
+
+    internal static float[] Extract(float[] stereo, string modelPath, RecordingStem stem, CancellationToken cancellationToken)
     {
         if (stereo.Length == 0 || stereo.Length % 2 != 0)
             throw new InvalidDataException("The separator needs a non-empty stereo recording.");
@@ -35,7 +42,15 @@ internal static class VocalSeparation
         using InferenceSession session = new(modelPath, options);
 
         int frames = stereo.Length / 2;
-        float[] vocal = new float[frames];
+        float[] output = new float[frames];
+        int outputIndex = stem switch
+        {
+            RecordingStem.Drums => 0,
+            RecordingStem.Bass => 1,
+            RecordingStem.Other => 2,
+            RecordingStem.Vocals => 3,
+            _ => throw new ArgumentOutOfRangeException(nameof(stem))
+        };
         float[] weights = new float[frames];
         DenseTensor<float> input = new([1, 2, SegmentFrames]);
         NamedOnnxValue named = NamedOnnxValue.CreateFromTensor("mix", input);
@@ -58,13 +73,13 @@ internal static class VocalSeparation
                 using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = session.Run([named], ["stems"], runOptions);
                 Tensor<float> stems = outputs[0].AsTensor<float>();
                 if (!stems.Dimensions.SequenceEqual([1, 4, 2, SegmentFrames]))
-                    throw new InvalidDataException("The ONNX output does not match the HT-Demucs vocal specialist.");
+                    throw new InvalidDataException("The ONNX output does not match the HT-Demucs stem specialist.");
 
                 for (int frame = 0; frame < count; frame++)
                 {
                     float weight = Math.Max(0.001f, 1 - Math.Abs(2f * frame / SegmentFrames - 1));
-                    float sample = (stems[0, VocalIndex, 0, frame] + stems[0, VocalIndex, 1, frame]) * 0.5f;
-                    vocal[offset + frame] += float.IsFinite(sample) ? sample * weight : 0;
+                    float sample = (stems[0, outputIndex, 0, frame] + stems[0, outputIndex, 1, frame]) * 0.5f;
+                    output[offset + frame] += float.IsFinite(sample) ? sample * weight : 0;
                     weights[offset + frame] += weight;
                 }
             }
@@ -78,8 +93,8 @@ internal static class VocalSeparation
         }
 
         for (int frame = 0; frame < frames; frame++)
-            vocal[frame] = (float)(vocal[frame] / weights[frame] * deviation + mean);
+            output[frame] = (float)(output[frame] / weights[frame] * deviation + mean);
 
-        return vocal;
+        return output;
     }
 }

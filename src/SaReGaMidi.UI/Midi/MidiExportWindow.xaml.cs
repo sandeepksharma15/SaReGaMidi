@@ -17,7 +17,9 @@ public partial class MidiExportWindow : Window
             HarmonyLabel.Visibility = Visibility.Collapsed;
             HarmonyBox.Visibility = Visibility.Collapsed;
             HarmonyDescription.Visibility = Visibility.Collapsed;
-            TrackDescription.Text = "Each maatra occupies one quarter note. Recording MIDI contains the melody track.";
+            TrackDescription.Text = score.HasRecordingStems
+                ? "Recording MIDI contains separate Melody, Drums, Bass and Other Instruments tracks."
+                : "Each maatra occupies one quarter note. Recording MIDI contains the melody track.";
             if (score.Sections.Any(section => section.RecordingBpm.HasValue))
             {
                 TempoLabel.Visibility = Visibility.Collapsed;

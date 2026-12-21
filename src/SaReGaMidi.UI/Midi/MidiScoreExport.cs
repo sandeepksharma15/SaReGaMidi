@@ -21,17 +21,18 @@ internal static class MidiScoreExport
         ArgumentOutOfRangeException.ThrowIfGreaterThan(tempo, 400);
         Taal taal = TaalCatalog.FindByName(score.TaalName) ?? throw new InvalidDataException("Choose a taal.");
         bool includeAccompaniment = score.RecordingSa is null;
+        bool hasStemTracks = !includeAccompaniment && score.HasRecordingStems;
         string?[] bols = taal.Vibhaags.SelectMany(division => division.Theka).ToArray();
         MidiEventCollection file = new(1, Resolution);
         IList<MidiEvent> melody = file.AddTrack();
-        IList<MidiEvent> drums = includeAccompaniment ? file.AddTrack() : [];
-        IList<MidiEvent> chords = includeAccompaniment ? file.AddTrack() : [];
-        IList<MidiEvent> bass = includeAccompaniment ? file.AddTrack() : [];
+        IList<MidiEvent> drums = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
+        IList<MidiEvent> chords = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
+        IList<MidiEvent> bass = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
         bass.Add(new TextEvent("Bass", MetaEventType.SequenceTrackName, 0));
-        chords.Add(new TextEvent("Chords", MetaEventType.SequenceTrackName, 0));
+        chords.Add(new TextEvent(hasStemTracks ? "Other instruments" : "Chords", MetaEventType.SequenceTrackName, 0));
         melody.Add(new TextEvent("Melody", MetaEventType.SequenceTrackName, 0));
         melody.Add(new TimeSignatureEvent(0, taal.MaatraCount, 2, 24, 8));
-        drums.Add(new TextEvent($"Theka - {taal.Name}", MetaEventType.SequenceTrackName, 0));
+        drums.Add(new TextEvent(hasStemTracks ? "Drums" : $"Theka - {taal.Name}", MetaEventType.SequenceTrackName, 0));
 
         // A section may restart on a different taal beat. Align that entry to the next matching grid beat.
         long elapsed = 0;
@@ -157,6 +158,8 @@ internal static class MidiScoreExport
             }
         }
         WriteMelody(melody, notes);
+        if (hasStemTracks)
+            WriteRecordingStems(score, passage, sa - score.RecordingSa!.Value, drums, bass, chords);
         melody.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         drums.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         chords.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
@@ -164,6 +167,43 @@ internal static class MidiScoreExport
         using MemoryStream output = new();
         MidiFile.Export(output, file);
         return output.ToArray();
+    }
+
+    private static void WriteRecordingStems(CompositionScore score, ScorePass passage, int transpose,
+        IList<MidiEvent> drums, IList<MidiEvent> bass, IList<MidiEvent> other)
+    {
+        bass.Add(new PatchChangeEvent(0, 3, 32));
+        other.Add(new PatchChangeEvent(0, 2, 0));
+
+        int endMaatra = passage.StartMaatra + passage.MaatraCount;
+        const int ticksPerUnit = Resolution / RecordingStemNote.UnitsPerMaatra;
+        long excerptStart = passage.StartMaatra * (long)Resolution;
+        long excerptEnd = endMaatra * (long)Resolution;
+        int index = 0;
+        foreach (ScoreMaatra maatra in score.Sections.SelectMany(section => section.Maatras).Take(endMaatra))
+        {
+            long maatraStart = index++ * (long)Resolution;
+            foreach (RecordingStemNote note in maatra.StemNotes ?? [])
+            {
+                long onset = maatraStart + note.Offset * (long)ticksPerUnit;
+                long start = Math.Max(excerptStart, onset);
+                long end = Math.Min(excerptEnd, onset + note.Length * (long)ticksPerUnit);
+                if (end <= start || (note.Stem == RecordingStem.Drums && onset < excerptStart))
+                    continue;
+
+                (IList<MidiEvent> track, int channel) = note.Stem switch
+                {
+                    RecordingStem.Drums => (drums, 10),
+                    RecordingStem.Bass => (bass, 3),
+                    RecordingStem.Other => (other, 2),
+                    _ => throw new InvalidDataException("The score contains an invalid accompaniment stem.")
+                };
+                int pitch = note.Note + (channel == 10 ? 0 : transpose);
+                if (pitch is < 0 or > 127)
+                    throw new InvalidDataException("Choose a Sa that keeps the recording parts within the MIDI pitch range.");
+                AddNote(track, channel, pitch, note.Velocity, start - excerptStart, end - excerptStart);
+            }
+        }
     }
 
     private static long Tick(PlaybackTime time)

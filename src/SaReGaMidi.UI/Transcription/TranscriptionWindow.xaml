@@ -63,8 +63,9 @@
                     <StackPanel x:Name="RecordingPanel" Visibility="Collapsed" DockPanel.Dock="Top">
                         <TextBlock x:Name="RecordingTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="Compare the draft with the source recording." TextWrapping="Wrap" Margin="0,6,0,8" />
-                        <CheckBox x:Name="IsolatedVocalBox" Content="Listen to isolated vocal" Visibility="Collapsed"
-                                  Click="IsolatedVocal_Click" Margin="0,0,0,8" />
+                        <ComboBox x:Name="RecordingSourceBox" DisplayMemberPath="Label" Visibility="Collapsed"
+                                  AutomationProperties.Name="Recording source"
+                                  SelectionChanged="RecordingSource_Changed" Margin="0,0,0,8" />
                         <WrapPanel>
                             <Button Content="Play recording" Click="PlaySource_Click" Margin="0,0,6,0" />
                             <Button Content="Pause" Click="PauseSource_Click" Margin="0,0,6,0" />

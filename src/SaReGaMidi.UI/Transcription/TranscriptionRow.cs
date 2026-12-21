@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 using SaReGaMidi.Music.Score;
 
@@ -14,6 +15,8 @@ public sealed class TranscriptionRow : INotifyPropertyChanged
     public int? StartBeat { get; set; }
 
     internal double? RecordingBpm { get; set; }
+
+    internal IReadOnlyList<RecordingStemNote>? StemNotes { get; set; }
 
     public string Beat
     {

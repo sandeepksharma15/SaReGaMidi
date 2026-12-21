@@ -12,6 +12,9 @@ public sealed record CompositionScore(string Title, string TaalName, IReadOnlyLi
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RecordingTempo { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasRecordingStems { get; init; }
+
     public IReadOnlyList<ScorePass> Passes { get; init; } = [];
 }
 
@@ -29,6 +32,9 @@ public sealed record ScoreSection(string Name, int StartBeat, IReadOnlyList<Scor
 public sealed record ScoreMaatra(int SourcePage, IReadOnlyList<SwaraEvent> Swaras, string Lyrics, string Annotation)
 {
     public const char LyricContinuationSign = 'S';
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RecordingStemNote>? StemNotes { get; init; }
 
     public bool ShowGrouping { get; init; }
 
@@ -85,4 +91,18 @@ public enum SwaraEventKind
     Silence,
     Unclear,
     LyricalContinuation
+}
+
+public enum RecordingStem
+{
+    Drums,
+    Bass,
+    Other,
+    Vocals
+}
+
+/// <summary>A MIDI note from a separated stem, anchored to the maatra containing its onset.</summary>
+public readonly record struct RecordingStemNote(RecordingStem Stem, int Note, int Velocity, int Offset, int Length)
+{
+    public const int UnitsPerMaatra = 12;
 }
