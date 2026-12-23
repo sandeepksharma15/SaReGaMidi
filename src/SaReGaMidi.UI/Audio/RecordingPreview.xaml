@@ -25,6 +25,7 @@
                        VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource MutedBrush}" />
             <Slider x:Name="PositionSlider" Minimum="0" Maximum="1" SmallChange="1" LargeChange="5"
                     ValueChanged="Position_Changed" IsMoveToPointEnabled="True" IsEnabled="False"
+                    Thumb.DragCompleted="PositionDrag_Completed"
                     VerticalAlignment="Center" AutomationProperties.Name="Recording playhead" />
         </DockPanel>
     </StackPanel>

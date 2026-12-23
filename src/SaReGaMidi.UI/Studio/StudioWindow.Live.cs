@@ -316,7 +316,7 @@ public partial class StudioWindow
         if (sample == "drone")
             return _liveJob?.DerivedStemPath(RecordingBassSplit.DroneName);
         return _liveJob is not null && Enum.TryParse(sample, true, out RecordingStem stem) && _readyStems.Contains(stem)
-            ? _liveJob.StemPath(stem) : null;
+            ? _liveJob.ActiveStemPath(stem) : null;
     }
 
     private void ShowLiveReview()
@@ -368,7 +368,7 @@ public partial class StudioWindow
             StopAudition();
             RecordingTimingMap timing = RecordingTimingMap.Create(_liveDraft);
             RecordingRhythmWindow dialog = new(_liveDraft, timing, _liveJob.CachedSource,
-                _liveDraft.HasRecordingStems ? _liveJob.StemPath(RecordingStem.Drums) : null,
+                _liveDraft.HasRecordingStems ? _liveJob.ActiveStemPath(RecordingStem.Drums) : null,
                 Math.Max(0, ActualRegions.SelectedIndex)) { Owner = this };
             if (dialog.ShowDialog() != true)
                 return;

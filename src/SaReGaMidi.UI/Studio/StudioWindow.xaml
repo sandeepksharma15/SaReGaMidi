@@ -343,6 +343,30 @@
                                     <local:RecordingPreview x:Name="WizardOriginal" PlotHeight="84" AutomationProperties.Name="Original recording preview" />
                                 </StackPanel>
                                 <StackPanel x:Name="WizardStemPreviews" Visibility="Collapsed">
+                                    <Border x:Name="WizardTablaRecovery" Style="{StaticResource Card}" Visibility="Collapsed"
+                                            Padding="12" Margin="0,0,0,14">
+                                        <StackPanel>
+                                            <TextBlock Text="Selective tabla recovery" Style="{StaticResource PanelHeading}" />
+                                            <TextBlock Text="Try moving likely tabla attacks from Bass and Other into Drums. Compare both versions at the same playhead."
+                                                       Style="{StaticResource MutedText}" Margin="0,0,0,8" />
+                                            <Button x:Name="RecoverTablaButton" Content="_Try tabla recovery" Click="RecoverTabla_Click"
+                                                    HorizontalAlignment="Left" />
+                                            <WrapPanel x:Name="TablaVersionControls" Visibility="Collapsed" Margin="0,0,0,6">
+                                                <RadioButton x:Name="TablaVersionA" Content="_A · Original Demucs" GroupName="TablaVersion"
+                                                             IsChecked="True" Checked="TablaVersion_Changed" Margin="0,0,18,0" Padding="4" />
+                                                <RadioButton x:Name="TablaVersionB" Content="_B · With recovery" GroupName="TablaVersion"
+                                                             Checked="TablaVersion_Changed" Padding="4" />
+                                            </WrapPanel>
+                                            <CheckBox x:Name="UseRecoveredTablaBox" Content="_Use recovered stems for analysis and exports"
+                                                      Visibility="Collapsed" Margin="0,0,0,8" />
+                                            <WrapPanel Margin="0,4,0,0">
+                                                <Button x:Name="PlayPercussionButton" Content="▶  Play _percussion" Click="PlayPercussion_Click"
+                                                        Margin="0,0,8,0" />
+                                                <Button x:Name="PlayAccompanimentButton" Content="▶  Play acco_mpaniment" Click="PlayAccompaniment_Click"
+                                                        ToolTip="Listen to Bass and Other together" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
                                     <StackPanel x:Name="WizardVocals" Visibility="Collapsed" Margin="0,0,0,12">
                                         <TextBlock Text="Vocals" FontWeight="SemiBold" Margin="0,0,0,4" />
                                         <local:RecordingPreview x:Name="WizardVocalPreview" PlotHeight="40" AutomationProperties.Name="Vocals preview" />

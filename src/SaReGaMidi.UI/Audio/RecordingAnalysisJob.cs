@@ -34,19 +34,65 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     private (int Sa, double Cents)? _droneReference;
     private CompositionScore? _droneDraft;
     private string? _droneFolder;
+    private string? _tablaFolder;
+    private int _tablaAttacks;
+    private bool _useTablaRecovery;
 
     internal string CachedSource => Path.Combine(cache, "original", Path.GetFileName(input));
     internal bool IsMixed => modelFolder is not null;
     internal string StemPath(RecordingStem stem) => Path.Combine(cache, $"{DemucsSeparation.StemName(stem)}.wav");
+    internal string ComparisonStemPath(RecordingStem stem, bool recovered) =>
+        recovered && _tablaFolder is not null && stem != RecordingStem.Vocals
+            ? Path.Combine(_tablaFolder, Path.GetFileName(StemPath(stem))) : StemPath(stem);
+    internal string ActiveStemPath(RecordingStem stem) => ComparisonStemPath(stem, _useTablaRecovery);
     internal string? DerivedStemPath(string name) => _droneFolder is null ? null : Path.Combine(_droneFolder, name);
+
+    internal void UseTablaRecovery(bool enabled)
+    {
+        if (enabled && _tablaFolder is null)
+            throw new InvalidOperationException("Run selective tabla recovery before using the recovered stems.");
+        if (_useTablaRecovery == enabled)
+            return;
+
+        _useTablaRecovery = enabled;
+        _originalDraft = _draft = _droneDraft = null;
+        _droneReference = null;
+        RecordingBassSplit.Discard(_droneFolder);
+        _droneFolder = null;
+    }
+
+    internal Task<int> RecoverTablaAsync(IProgress<RecordingProgress> progress, CancellationToken token)
+        => Task.Run(() =>
+        {
+            if (!_separated)
+                throw new InvalidOperationException("Complete Demucs separation before recovering tabla.");
+            if (_tablaFolder is not null)
+                return _tablaAttacks;
+
+            string folder = Path.Combine(cache, $"tabla-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                int attacks = TablaRecovery.Write(StemPath, folder, progress, token);
+                token.ThrowIfCancellationRequested();
+                _tablaFolder = folder;
+                _tablaAttacks = attacks;
+                return attacks;
+            }
+            finally
+            {
+                if (_tablaFolder != folder)
+                    Directory.Delete(folder, recursive: true);
+            }
+        }, token);
 
     internal Task<CompositionScore> SelectLeadAsync(CompositionScore score, RecordingLead lead, CancellationToken token)
         => Task.Run(() =>
         {
             string path = lead switch
             {
-                RecordingLead.Vocals when IsMixed => StemPath(RecordingStem.Vocals),
-                RecordingLead.Other when IsMixed => StemPath(RecordingStem.Other),
+                RecordingLead.Vocals when IsMixed => ActiveStemPath(RecordingStem.Vocals),
+                RecordingLead.Other when IsMixed => ActiveStemPath(RecordingStem.Other),
                 RecordingLead.Original => CachedSource,
                 _ => throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead))
             };
@@ -159,7 +205,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             parts = [];
             foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             {
-                float[] samples = _decode(StemPath(stem), RecordingTranscription.SampleRate, 1, limit, token);
+                float[] samples = _decode(ActiveStemPath(stem), RecordingTranscription.SampleRate, 1, limit, token);
                 if (lead == RecordingLead.Vocals && stem == RecordingStem.Vocals
                     || lead == RecordingLead.Other && stem == RecordingStem.Other)
                     melody = samples;
@@ -206,7 +252,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         if (split && _droneReference != (sa, cents))
         {
             string folder = Path.Combine(cache, $"drone-{Guid.NewGuid():N}");
-            CompositionScore? candidate = RecordingBassSplit.Create(score, StemPath(RecordingStem.Bass), folder, _decode, token, decoded);
+            CompositionScore? candidate = RecordingBassSplit.Create(score, ActiveStemPath(RecordingStem.Bass), folder, _decode, token, decoded);
             RecordingBassSplit.Discard(_droneFolder);
             _droneFolder = candidate is null ? null : folder;
             _droneDraft = candidate;
@@ -241,7 +287,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             {
                 foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
                 {
-                    string source = StemPath(stem);
+                    string source = ActiveStemPath(stem);
                     string target = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetFileName(source));
                     CopyAtomicAsync(source, target, token).GetAwaiter().GetResult();
                 }

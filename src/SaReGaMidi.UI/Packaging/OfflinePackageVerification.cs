@@ -215,6 +215,14 @@ internal static class OfflinePackageVerification
                 && studio.StageProgress.Value == 2 && studio.WizardLeadControls.Visibility == Visibility.Visible,
                 "The stem waveforms or the pre-analysis lead choice are missing.");
 
+            await studio.RecoverWizardTablaAsync();
+            Require(studio.TablaVersionControls.Visibility == Visibility.Visible && studio.TablaVersionA.IsChecked == true
+                && studio.UseRecoveredTablaBox.IsChecked == false && studio.PlayAccompanimentButton.IsEnabled,
+                "The recovery comparison is missing or was applied without confirmation.");
+            studio.TablaVersionB.IsChecked = true;
+            Require(studio.WizardDrumPreview.PlayButton.IsEnabled && studio.PlayPercussionButton.IsEnabled,
+                "The recovered percussion preview is unavailable.");
+            studio.UseRecoveredTablaBox.IsChecked = true;
             studio.WizardLeadBox.SelectedIndex = 1;
             await studio.ContinueRecordingWizardAsync();
             Require(studio.StageTitle.Text == "Tempo, Sa & melody" && studio.StageProgress.Value == 2,

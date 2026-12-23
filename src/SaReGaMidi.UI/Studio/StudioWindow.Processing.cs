@@ -15,7 +15,9 @@ public partial class StudioWindow
     private enum RecordingStep { Preparation, Separation, Analysis, Review }
 
     private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, Sa & melody", "Musical review"];
-    private RecordingPreview[] _wizardPreviews = [];
+    private readonly StemPlayback _stemPlayback = new();
+    private bool _tablaReady;
+    private bool _tablaRunning;
     private RecordingStep _nextRecordingStep;
     private RecordingProgress? _liveProgress;
     private bool _livePaused;
@@ -27,9 +29,16 @@ public partial class StudioWindow
         WizardIntroduction.Visibility = WizardStepPosition.Visibility = BackToWizardButton.Visibility = ContinueWizardButton.Visibility = Visibility.Visible;
         ReviewButton.Visibility = StemButtons.Visibility = Visibility.Collapsed;
         WizardLeadBox.DisplayMemberPath = nameof(RecordingLeadOption.Label);
-        _wizardPreviews = [WizardOriginal, WizardVocalPreview, WizardDrumPreview, WizardBassPreview, WizardOtherPreview];
-        foreach (RecordingPreview preview in _wizardPreviews)
-            preview.PlaybackStarting += PauseOtherWizardPreviews;
+        foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+            StemPreview(stem).Player.SharePlayback(_stemPlayback, StemMix.Channel(stem));
+        _stemPlayback.Changed += (_, _) =>
+        {
+            PlayPercussionButton.Content = _stemPlayback.IsPlaying(StemChannels.Drums)
+                ? "Ⅱ  Pause _percussion" : "▶  Play _percussion";
+            PlayAccompanimentButton.Content = _stemPlayback.IsPlaying(StemChannels.Accompaniment)
+                ? "Ⅱ  Pause acco_mpaniment" : "▶  Play acco_mpaniment";
+        };
+        _stemPlayback.Failed += error => StatusText.Text = $"Stem playback failed. {error.Message}";
     }
 
     private void OpenRecordingWizard()
@@ -124,6 +133,7 @@ public partial class StudioWindow
                     break;
                 case RecordingStep.Analysis:
                     RecordingLead lead = (WizardLeadBox.SelectedItem as RecordingLeadOption)?.Source ?? RecordingLead.Original;
+                    job.UseTablaRecovery(UseRecoveredTablaBox.IsChecked == true);
                     CompositionScore draft = await job.AnalyzePreparedAsync(lead, progress, cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     _liveDraft = draft;
@@ -186,7 +196,7 @@ public partial class StudioWindow
                 : step > _nextRecordingStep ? "Upcoming"
                 : _flow.Job == StudioJobState.Cancelled ? _liveFailed ? "Failed" : "Cancelled"
                 : _livePaused ? "Pausing between windows"
-                : running ? "Running" : "Ready";
+                : running && !_tablaRunning ? "Running" : "Ready";
             string label = $"{_liveStages[index]} · {state}";
             if (_stageLabels[index] != label)
                 _stageLabels[index] = label;
@@ -223,7 +233,7 @@ public partial class StudioWindow
         StageDetail.Text = step switch
         {
             RecordingStep.Preparation => "Listen to the source and check its format before creating a local working copy.",
-            RecordingStep.Separation when mixed => "Listen to each available stem. Instruments can bleed between parts, so check the melody before choosing a lead.",
+            RecordingStep.Separation when mixed => "Play any combination of stems on a shared timeline. Use any waveform to seek and check your melody lead.",
             RecordingStep.Separation => "Solo and isolated recordings go directly to musical analysis.",
             RecordingStep.Analysis => "Build a draft of the pulse, Sa, melody, and accompaniment from the chosen lead and available rhythm evidence.",
             _ => "Check the proposed Sa, timing and section rhythm before building the score."
@@ -236,6 +246,13 @@ public partial class StudioWindow
         }
         WizardPreparation.Visibility = step == RecordingStep.Preparation ? Visibility.Visible : Visibility.Collapsed;
         WizardStemPreviews.Visibility = step == RecordingStep.Separation && mixed ? Visibility.Visible : Visibility.Collapsed;
+        bool allStemsReady = mixed && _nextRecordingStep >= RecordingStep.Analysis;
+        WizardTablaRecovery.Visibility = allStemsReady ? Visibility.Visible : Visibility.Collapsed;
+        RecoverTablaButton.Visibility = _tablaReady ? Visibility.Collapsed : Visibility.Visible;
+        RecoverTablaButton.IsEnabled = !running && _nextRecordingStep == RecordingStep.Analysis;
+        TablaVersionControls.Visibility = UseRecoveredTablaBox.Visibility = _tablaReady ? Visibility.Visible : Visibility.Collapsed;
+        TablaVersionControls.IsEnabled = !running;
+        UseRecoveredTablaBox.IsEnabled = !running && _nextRecordingStep == RecordingStep.Analysis;
         WizardLeadControls.Visibility = mixed && _nextRecordingStep == RecordingStep.Analysis
             && step is RecordingStep.Separation or RecordingStep.Analysis ? Visibility.Visible : Visibility.Collapsed;
         WizardLeadBox.IsEnabled = !running;
@@ -257,36 +274,129 @@ public partial class StudioWindow
         if (!File.Exists(path) || !_readyStems.Add(stem))
             return;
 
-        (FrameworkElement row, RecordingPreview player) = stem switch
+        try
+        {
+            _stemPlayback.SetSources([(StemMix.Channel(stem), path)]);
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            _readyStems.Remove(stem);
+            StatusText.Text = $"Could not open the stem preview. {error.Message}";
+            return;
+        }
+        (FrameworkElement row, RecordingPreview player) = StemPreview(stem);
+        row.Visibility = Visibility.Visible;
+        _ = player.SetSourceAsync(path, TimeSpan.FromSeconds(_stemPlayback.Duration));
+    }
+
+    private (FrameworkElement Row, RecordingPreview Player) StemPreview(RecordingStem stem) =>
+        stem switch
         {
             RecordingStem.Vocals => (WizardVocals, WizardVocalPreview),
             RecordingStem.Drums => (WizardDrums, WizardDrumPreview),
             RecordingStem.Bass => (WizardBass, WizardBassPreview),
             _ => (WizardOther, WizardOtherPreview)
         };
-        row.Visibility = Visibility.Visible;
-        _ = player.SetSourceAsync(path, _trackInfo!.Duration);
+
+    private async void RecoverTabla_Click(object sender, RoutedEventArgs e) => await RecoverWizardTablaAsync();
+
+    internal async Task RecoverWizardTablaAsync()
+    {
+        if (_liveJob is not { IsMixed: true } job || _tablaReady || _liveCancellation is not null
+            || _nextRecordingStep != RecordingStep.Analysis || StageList.SelectedIndex != (int)RecordingStep.Separation)
+            return;
+
+        using CancellationTokenSource cancellation = new();
+        _liveCancellation = cancellation;
+        _tablaRunning = true;
+        _liveProgress = null;
+        Progress<RecordingProgress> progress = new(item =>
+        {
+            if (_liveCancellation == cancellation)
+            {
+                _liveProgress = item;
+                UpdateLiveProcessing();
+            }
+        });
+        StatusText.Text = "Checking the completed Demucs stems for likely tabla leakage.";
+        ShowScreen();
+        try
+        {
+            int attacks = await job.RecoverTablaAsync(progress, cancellation.Token);
+            _tablaReady = true;
+            StatusText.Text = attacks > 0
+                ? $"Recovery checked {attacks} candidate attacks. Compare A and B before choosing which stems to use."
+                : "No convincing tabla leakage was detected. A and B use the same audio.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Tabla recovery cancelled. The original Demucs stems are ready to use.";
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not complete tabla recovery. The original Demucs stems are ready to use. {error.Message}";
+        }
+        finally
+        {
+            _liveCancellation = null;
+            _tablaRunning = false;
+            _liveProgress = null;
+            ShowScreen();
+        }
     }
 
-    private void PauseOtherWizardPreviews(object? sender, EventArgs e)
+    private void TablaVersion_Changed(object sender, RoutedEventArgs e)
     {
-        foreach (RecordingPreview preview in _wizardPreviews)
+        if (!_tablaReady || _liveJob is not { } job)
+            return;
+
+        bool recovered = TablaVersionB.IsChecked == true;
+        RecordingStem[] adjusted = [RecordingStem.Drums, RecordingStem.Bass, RecordingStem.Other];
+        try
         {
-            if (preview != sender)
-                preview.Pause();
+            _stemPlayback.SetSources(adjusted.Select(stem => (StemMix.Channel(stem), job.ComparisonStemPath(stem, recovered))));
+        }
+        catch (Exception error) when (IsLiveError(error) || error is NAudio.MmException)
+        {
+            StatusText.Text = $"Could not switch the tabla comparison. {error.Message}";
+            return;
+        }
+        foreach (RecordingStem stem in adjusted)
+            _ = StemPreview(stem).Player.SetSourceAsync(job.ComparisonStemPath(stem, recovered),
+                TimeSpan.FromSeconds(_stemPlayback.Duration));
+    }
+
+    private void PlayPercussion_Click(object sender, RoutedEventArgs e) => ToggleComparisonStem(StemChannels.Drums);
+
+    private void PlayAccompaniment_Click(object sender, RoutedEventArgs e) => ToggleComparisonStem(StemChannels.Accompaniment);
+
+    private void ToggleComparisonStem(StemChannels channel)
+    {
+        try
+        {
+            _stemPlayback.Toggle(channel);
+        }
+        catch (Exception error) when (IsLiveError(error) || error is NAudio.MmException)
+        {
+            StatusText.Text = $"Could not play the comparison. {error.Message}";
         }
     }
 
     private void StopWizardPreviews()
     {
-        foreach (RecordingPreview preview in _wizardPreviews)
-            preview.Stop();
+        WizardOriginal.Stop();
+        _stemPlayback.Stop();
     }
 
     private void ResetRecordingWizard()
     {
-        foreach (RecordingPreview preview in _wizardPreviews)
-            preview.ClearSource();
+        _stemPlayback.Clear();
+        WizardOriginal.ClearSource();
+        foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+            StemPreview(stem).Player.ClearSource();
+        _tablaReady = false;
+        TablaVersionA.IsChecked = true;
+        UseRecoveredTablaBox.IsChecked = false;
         WizardVocals.Visibility = WizardDrums.Visibility = WizardBass.Visibility = WizardOther.Visibility = Visibility.Collapsed;
         _readyStems.Clear();
         _liveJob?.Dispose();

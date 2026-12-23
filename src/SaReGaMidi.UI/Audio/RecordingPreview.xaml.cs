@@ -5,7 +5,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -23,8 +25,6 @@ public partial class RecordingPreview : UserControl
         set => SetValue(PlotHeightProperty, value);
     }
 
-    internal event EventHandler? PlaybackStarting;
-
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private CancellationTokenSource? _waveformLoad;
     private MediaPlayer? _player;
@@ -33,6 +33,8 @@ public partial class RecordingPreview : UserControl
     private bool _playing;
     private bool _opened;
     private bool _updatingPosition;
+    private StemPlayback? _stemPlayback;
+    private StemChannels _channel;
 
     public RecordingPreview()
     {
@@ -45,6 +47,15 @@ public partial class RecordingPreview : UserControl
         ShowMessage("Choose a recording to see its waveform.");
     }
 
+    internal void SharePlayback(StemPlayback playback, StemChannels channel)
+    {
+        _stemPlayback = playback;
+        _channel = channel;
+        playback.Changed += (_, _) => UpdateSharedPosition();
+        StopButton.Content = "_Stop all";
+        AutomationProperties.SetName(StopButton, "Stop all stems");
+    }
+
     internal async Task SetSourceAsync(string path, TimeSpan duration)
     {
         ClearSource();
@@ -54,6 +65,7 @@ public partial class RecordingPreview : UserControl
         PositionSlider.Maximum = Math.Max(0, duration.TotalSeconds);
         PositionSlider.IsEnabled = PlayButton.IsEnabled = duration > TimeSpan.Zero;
         Plot.Cursor = PlayButton.IsEnabled ? Cursors.Hand : Cursors.Arrow;
+        UpdateSharedPosition();
         ShowMessage("Reading the recording waveform…");
 
         using CancellationTokenSource cancellation = new();
@@ -102,7 +114,7 @@ public partial class RecordingPreview : UserControl
         SetPosition(0);
     }
 
-    internal void Pause()
+    private void Pause()
     {
         if (!_playing)
             return;
@@ -130,6 +142,11 @@ public partial class RecordingPreview : UserControl
 
         try
         {
+            if (_stemPlayback is { } playback)
+            {
+                playback.Toggle(_channel);
+                return;
+            }
             if (_playing)
             {
                 Pause();
@@ -139,7 +156,6 @@ public partial class RecordingPreview : UserControl
             if (PositionSlider.Value >= _duration.TotalSeconds)
                 SetPosition(0);
 
-            PlaybackStarting?.Invoke(this, EventArgs.Empty);
             SetPlaying(true);
             if (_player is null)
             {
@@ -197,7 +213,13 @@ public partial class RecordingPreview : UserControl
             ShowMessage(string.Empty);
     }
 
-    private void Stop_Click(object sender, RoutedEventArgs e) => Stop();
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        if (_stemPlayback is { } playback)
+            playback.Stop();
+        else
+            Stop();
+    }
 
     private void SeekWaveform_Click(object sender, MouseButtonEventArgs e)
     {
@@ -217,8 +239,28 @@ public partial class RecordingPreview : UserControl
         UpdatePositionDisplay(e.NewValue);
         try
         {
-            if (_opened && _player is not null)
+            if (_stemPlayback is { } playback)
+            {
+                if (!PositionSlider.IsMouseCaptureWithin)
+                    playback.Seek(e.NewValue);
+            }
+            else if (_opened && _player is not null)
                 _player.Position = TimeSpan.FromSeconds(e.NewValue);
+        }
+        catch (Exception error) when (IsAudioError(error))
+        {
+            PlaybackFailed(error);
+        }
+    }
+
+    private void PositionDrag_Completed(object sender, DragCompletedEventArgs e)
+    {
+        if (_stemPlayback is not { } playback || e.Canceled)
+            return;
+
+        try
+        {
+            playback.Seek(PositionSlider.Value);
         }
         catch (Exception error) when (IsAudioError(error))
         {
@@ -232,6 +274,16 @@ public partial class RecordingPreview : UserControl
         PositionSlider.Value = seconds;
         _updatingPosition = false;
         UpdatePositionDisplay(PositionSlider.Value);
+    }
+
+    private void UpdateSharedPosition()
+    {
+        if (_stemPlayback is not { } playback || _path is null)
+            return;
+
+        SetPlaying(playback.IsPlaying(_channel));
+        if (!PositionSlider.IsMouseCaptureWithin)
+            SetPosition(playback.Position);
     }
 
     private void UpdatePositionDisplay(double seconds)
@@ -275,5 +327,5 @@ public partial class RecordingPreview : UserControl
 
     private static bool IsAudioError(Exception error) => error is IOException or UnauthorizedAccessException
         or InvalidDataException or COMException or InvalidOperationException or NotSupportedException
-        or ArgumentException or FormatException or Win32Exception;
+        or ArgumentException or FormatException or Win32Exception or NAudio.MmException;
 }
