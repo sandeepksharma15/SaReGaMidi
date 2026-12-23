@@ -26,7 +26,7 @@ public static class RecordingRhythmAnalysis
     ]).ToArray();
 
     public static CompositionScore Analyze(CompositionScore score, float[] samples, RhythmEvidenceSource source,
-        CancellationToken cancellationToken = default, double? sourceDuration = null)
+        CancellationToken cancellationToken = default, double? sourceDuration = null, bool onlyMissing = false)
     {
         RecordingTimingMap map = RecordingTimingMap.Create(score, sourceDuration);
         int maatra = 0;
@@ -36,17 +36,23 @@ public static class RecordingRhythmAnalysis
             cancellationToken.ThrowIfCancellationRequested();
             ScoreSection section = score.Sections[index];
             int from = ToSample(map.SourceSeconds(maatra));
-            int to = ToSample(map.SourceSeconds(maatra + section.Maatras.Count));
+            int start = maatra;
+            maatra += section.Maatras.Count;
+            if (onlyMissing && section.RhythmEvidence?.Source == source)
+            {
+                sections[index] = section;
+                continue;
+            }
+            int to = ToSample(map.SourceSeconds(maatra));
             SectionRhythmEvidence evidence = new(source, 0, [], []);
             if (section.RecordingTiming != RecordingTimingKind.Free && to > from)
             {
                 PulseAttack[] attacks = RecordingPercussion.ReadAttacks(samples.AsSpan(from, to - from), cancellationToken)
                     .Select(item => new PulseAttack(map.WrittenMaatra(from / (double)RecordingTranscription.SampleRate
-                        + item.Frame / (double)RecordingPulse.FramesPerSecond) - maatra, item.Strength, item.Bass, item.Upper)).ToArray();
+                        + item.Frame / (double)RecordingPulse.FramesPerSecond) - start, item.Strength, item.Bass, item.Upper)).ToArray();
                 evidence = Rank(attacks, section.Maatras.Count, source, cancellationToken);
             }
             sections[index] = section with { RhythmEvidence = evidence };
-            maatra += section.Maatras.Count;
         }
         return score with { Sections = sections };
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using NAudio.Midi;
 using SaReGaMidi.Music.Audio;
@@ -14,6 +15,78 @@ namespace SaReGaMidi.Recognition.Tests;
 
 public sealed class RecordingTimingTests
 {
+    [Fact]
+    public async Task ReviewedTempoGrid_KeepsOtherSectionsAndCarriesDownbeatsIntoSavedScoreAndMidi()
+    {
+        const int rate = RecordingTranscription.SampleRate;
+        CancellationToken token = TestContext.Current.CancellationToken;
+        float[] samples = new float[(int)(12.1 * rate)];
+        const double firstBoundary = 2.3;
+        const double secondBoundary = 7.95;
+        CompositionScore timing = RecordingTempoAnalysis.Detect(samples, "Reviewed tempo", token);
+        timing = RecordingTempoAnalysis.SplitRegion(timing, 0, firstBoundary);
+        timing = RecordingTempoAnalysis.SplitRegion(timing, 1, secondBoundary);
+        timing = RecordingTempoAnalysis.ReviseRegion(timing, 0, RecordingTimingKind.Free, null);
+        timing = RecordingTempoAnalysis.ReviseRegion(timing, 2, RecordingTimingKind.Metered, 150);
+        RecordingTimingMap before = RecordingTimingMap.Create(timing);
+        int oldTail = timing.Sections.Take(2).Sum(section => section.Maatras.Count);
+        double[] tailTimes = Enumerable.Range(oldTail, timing.Sections[2].Maatras.Count + 1).Select(cell => before.SourceSeconds(cell)).ToArray();
+
+        timing = RecordingTempoAnalysis.ReviseRegion(timing, 1, RecordingTimingKind.Metered, 100);
+        ScoreSection[] sections = timing.Sections.ToArray();
+        sections[1] = sections[1] with { Rhythm = new SectionRhythm("Dadra", null, 1, .5) };
+        sections[2] = sections[2] with { Rhythm = new SectionRhythm(null, new WesternMeter(4, 4), 1, .25) };
+        timing = timing with { Sections = sections };
+        int first = sections[0].Maatras.Count;
+        int tail = first + sections[1].Maatras.Count;
+        RecordingTimingMap edited = RecordingTimingMap.Create(timing);
+        Assert.Null(timing.LeadEvidence);
+        Assert.Equal(firstBoundary, edited.SourceSeconds(first), 9);
+        Assert.Equal(firstBoundary + .6, edited.SourceSeconds(first + 1), 9);
+        Assert.Equal(secondBoundary, edited.SourceSeconds(tail), 9);
+        for (int i = 0; i < tailTimes.Length; i++)
+            Assert.Equal(tailTimes[i], edited.SourceSeconds(tail + i), 9);
+
+        AddTone(.6, 220);
+        AddTone(firstBoundary + .6, 247);
+        AddTone(secondBoundary + .4, 294);
+        CompositionScore draft = RecordingTranscription.CreateOnTiming(timing, samples, token);
+        DirectoryInfo folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            ScoreFile file = new(folder.FullName, 0);
+            await file.SaveAsync(draft);
+            CompositionScore loaded = Assert.IsType<CompositionScore>(await file.LoadAsync());
+            Assert.Equal(edited.Points, RecordingTimingMap.Create(loaded).Points);
+            Assert.Equal(RecordingTimingKind.Free, loaded.Sections[0].RecordingTiming);
+            Assert.Equal(sections[1].Rhythm, loaded.Sections[1].Rhythm);
+            Assert.Equal(sections[2].Rhythm, loaded.Sections[2].Rhythm);
+            Assert.Equal(firstBoundary + .3, edited.SourceSeconds(first + loaded.Sections[1].Rhythm!.Downbeat), 9);
+
+            ScorePass whole = new("Whole", 0, edited.MaatraCount);
+            RecordingMidiPlayback midi = new(MidiScoreExport.Render(loaded, whole, loaded.RecordingSa!.Value, 90));
+            List<int> messages = [];
+            foreach (double onset in new[] { .6, firstBoundary + .6, secondBoundary + .4 })
+            {
+                midi.Advance(onset - .12, messages.Add);
+                messages.Clear();
+                midi.Advance(onset + .12, messages.Add);
+                Assert.Single(Attacks(messages));
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        void AddTone(double seconds, double frequency)
+        {
+            int start = (int)Math.Round(seconds * rate);
+            for (int i = 0; i < rate * .28; i++)
+                samples[start + i] = (float)(.28 * Math.Sin(Math.Tau * frequency * i / rate));
+        }
+    }
+
     [Fact]
     public async Task Timing_FreeIntroPickupAndTwoTempi_RoundTripAndAlignAfterSeekAndLoop()
     {

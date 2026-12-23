@@ -26,9 +26,11 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     private readonly RecordingDecoder _decode = decoder ?? RecordingAudio.Decode;
     private readonly RecordingSeparator _separate = separator ?? DemucsSeparation.Extract;
     private float[]? _pulse;
+    private float[]? _drums;
     private float[]? _stereo;
     private bool _separated;
     private RecordingLead? _analysisLead;
+    private CompositionScore? _analysisTiming;
     private CompositionScore? _draft;
     private CompositionScore? _originalDraft;
     private (int Sa, double Cents)? _droneReference;
@@ -61,6 +63,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             return;
 
         _useTablaRecovery = enabled;
+        _drums = null;
         _originalDraft = _draft = _droneDraft = null;
         _droneReference = null;
         RecordingBassSplit.Discard(_droneFolder);
@@ -233,20 +236,53 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         _separated = true;
     }
 
-    internal Task<CompositionScore> AnalyzePreparedAsync(RecordingLead lead, IProgress<RecordingProgress> progress, CancellationToken token)
-        => Task.Run(() => Analyze(lead, progress, token), token);
+    internal Task<CompositionScore> AnalyzeTimingAsync(IProgress<RecordingProgress> progress, CancellationToken token)
+        => Task.Run(() => AnalyzeTiming(progress, token), token);
 
-    private CompositionScore Analyze(RecordingLead lead, IProgress<RecordingProgress> progress, CancellationToken token)
+    internal Task<CompositionScore> RefreshTimingRhythmAsync(CompositionScore timing, CancellationToken token)
+        => Task.Run(() => AnalyzeRhythm(timing, token), token);
+
+    private CompositionScore AnalyzeTiming(IProgress<RecordingProgress> progress, CancellationToken token)
+    {
+        RequireSeparation();
+        progress.Report(new RecordingProgress(2, "Detecting local tempo regions."));
+        CompositionScore timing = RecordingTempoAnalysis.Detect(ReadPulse(token), Path.GetFileNameWithoutExtension(input), token);
+        progress.Report(new RecordingProgress(2, "Checking accents for taal and meter."));
+        return AnalyzeRhythm(timing, token);
+    }
+
+    private CompositionScore AnalyzeRhythm(CompositionScore timing, CancellationToken token) =>
+        RecordingRhythmAnalysis.Analyze(timing, IsMixed ? ReadDrums(token) : ReadPulse(token),
+            IsMixed ? RhythmEvidenceSource.Drums : RhythmEvidenceSource.Original, token, onlyMissing: true);
+
+    private float[] ReadPulse(CancellationToken token) =>
+        _pulse ??= _decode(AnalysisSource, RecordingTranscription.SampleRate, 1, IsMixed ? 10 : 30, token);
+
+    private float[] ReadDrums(CancellationToken token) =>
+        _drums ??= _decode(ActiveStemPath(RecordingStem.Drums), RecordingTranscription.SampleRate, 1, 10, token);
+
+    internal Task<CompositionScore> AnalyzePreparedAsync(RecordingLead lead, IProgress<RecordingProgress> progress,
+        CancellationToken token, CompositionScore? timing = null)
+        => Task.Run(() => Analyze(lead, progress, token, timing), token);
+
+    private void RequireSeparation()
     {
         RequirePrepared();
         if (IsMixed && !_separated)
             throw new InvalidOperationException("Complete source separation before starting musical analysis.");
+    }
+
+    private CompositionScore Analyze(RecordingLead lead, IProgress<RecordingProgress> progress, CancellationToken token,
+        CompositionScore? timing)
+    {
+        RequireSeparation();
         if (!Enum.IsDefined(lead) || !IsMixed && lead != RecordingLead.Original)
             throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead));
 
-        if (_analysisLead != lead)
+        if (_analysisLead != lead || _analysisTiming != timing)
         {
             _analysisLead = lead;
+            _analysisTiming = timing;
             _originalDraft = _draft = null;
             _droneReference = null;
         }
@@ -254,16 +290,19 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             return _draft;
 
         int limit = IsMixed ? 10 : 30;
-        _pulse ??= _decode(AnalysisSource, RecordingTranscription.SampleRate, 1, limit, token);
+        timing ??= AnalyzeTiming(progress, token);
         Dictionary<RecordingStem, float[]>? parts = null;
-        float[] melody = _pulse;
+        float[] melody = lead == RecordingLead.Original ? ReadPulse(token) : [];
         if (IsMixed)
         {
-            progress.Report(new RecordingProgress(2, "Reading completed stems and building the musical draft."));
+            progress.Report(new RecordingProgress(3, "Reading completed stems and transcribing them on the reviewed timing."));
             parts = [];
             foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             {
-                float[] samples = _decode(ActiveStemPath(stem), RecordingTranscription.SampleRate, 1, limit, token);
+                if (stem == RecordingStem.Vocals && lead != RecordingLead.Vocals)
+                    continue;
+                float[] samples = stem == RecordingStem.Drums ? ReadDrums(token)
+                    : _decode(ActiveStemPath(stem), RecordingTranscription.SampleRate, 1, limit, token);
                 if (lead == RecordingLead.Vocals && stem == RecordingStem.Vocals
                     || lead == RecordingLead.Other && stem == RecordingStem.Other)
                     melody = samples;
@@ -273,22 +312,16 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         }
         else
         {
-            progress.Report(new RecordingProgress(2, "Estimating pulse and melody from the isolated recording."));
+            progress.Report(new RecordingProgress(3, "Transcribing melody on the reviewed timing."));
         }
 
-        if (_originalDraft is null)
-        {
-            CompositionScore transcription = RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
-                IsMixed ? _pulse : null, parts, lead);
-            progress.Report(new RecordingProgress(2, "Checking local percussion for taal and meter."));
-            _originalDraft = RecordingRhythmAnalysis.Analyze(transcription, parts?[RecordingStem.Drums] ?? _pulse,
-                parts is null ? RhythmEvidenceSource.Original : RhythmEvidenceSource.Drums, token);
-        }
+        _originalDraft ??= RecordingTranscription.CreateOnTiming(timing, melody, token, parts, lead);
         CompositionScore draft = _originalDraft;
         _draft = parts is not null && draft.LeadEvidence?.SuggestedSa is not null
             ? ReviewDrone(draft, split: true, token, parts[RecordingStem.Bass])
             : draft;
         _pulse = null;
+        _drums = null;
         return _draft;
     }
 

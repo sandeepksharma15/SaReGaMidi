@@ -410,6 +410,30 @@
                                         <local:RecordingPreview x:Name="WizardOtherPreview" PlotHeight="40" AutomationProperties.Name="Other instruments preview" />
                                     </StackPanel>
                                 </StackPanel>
+                                <StackPanel x:Name="WizardTiming" Visibility="Collapsed">
+                                    <ListBox x:Name="TimingRegions" DisplayMemberPath="Label" SelectionChanged="TimingRegion_Changed"
+                                             AutomationProperties.Name="Recording tempo sections" MaxHeight="190" Margin="0,0,0,10" />
+                                    <local:RecordingPreview x:Name="WizardTimingPreview" PlotHeight="88"
+                                                            AutomationProperties.Name="Recording waveform for timing" />
+                                    <WrapPanel Margin="0,10,0,8">
+                                        <Button x:Name="JumpToTimingSectionButton" Content="Go to section _start" Click="JumpToTimingSection_Click"
+                                                Margin="0,0,8,0" />
+                                        <Button x:Name="SplitTimingRegionButton" Content="S_plit at playhead" Click="SplitTimingRegion_Click"
+                                                Margin="0,0,8,0" />
+                                        <Button x:Name="ReviewTimingRhythmButton" Content="Review _taal or meter" Click="ReviewTimingRhythm_Click" />
+                                    </WrapPanel>
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <Label Content="Timing _type" Target="{Binding ElementName=TimingKindBox}" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="TimingKindBox" DisplayMemberPath="Label" Width="118"
+                                                  SelectionChanged="TimingInputs_Changed" Margin="0,0,10,0" />
+                                        <Label Content="_BPM" Target="{Binding ElementName=TimingBpmBox}" VerticalAlignment="Center" />
+                                        <TextBox x:Name="TimingBpmBox" Width="72" TextChanged="TimingInputs_Changed" Margin="0,0,10,0"
+                                                 VerticalContentAlignment="Center" />
+                                        <Button x:Name="ApplyTimingRegionButton" Content="_Apply section timing" Click="ApplyTimingRegion_Click"
+                                                Margin="0,0,8,0" />
+                                        <Button x:Name="ResetTimingFieldsButton" Content="_Reset fields" Click="ResetTimingFields_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
                                 <StackPanel x:Name="WizardLeadControls" Visibility="Collapsed" Margin="0,8,0,0">
                                     <Label Content="Melody _lead" Target="{Binding ElementName=WizardLeadBox}" Padding="0,0,0,4" />
                                     <ComboBox x:Name="WizardLeadBox" Width="230" MaxWidth="230" HorizontalAlignment="Left" />

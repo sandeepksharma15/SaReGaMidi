@@ -333,8 +333,10 @@ public partial class StudioWindow
             double from = timing.SourceSeconds(start);
             start += section.Maatras.Count;
             double to = timing.SourceSeconds(start);
-            string pulse = section.RecordingBpm is double bpm ? $"{bpm:0.#} BPM" : "Timing uncertain";
-            return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse} · {RhythmSummary(section)}";
+            string pulse = section.RecordingTiming == RecordingTimingKind.Free ? "Free time"
+                : section.RecordingBpm is double bpm ? $"{bpm:0.#} BPM" : "Uncertain pulse";
+            string rhythm = section.RecordingTiming == RecordingTimingKind.Free ? "" : $" · {RhythmSummary(section)}";
+            return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse}{rhythm}";
         }).ToArray();
         LiveParts.Visibility = _liveDraft.HasRecordingStems ? Visibility.Visible : Visibility.Collapsed;
         LiveMovingBass.IsEnabled = LiveDrone.IsEnabled = _liveDraft.HasDrone;

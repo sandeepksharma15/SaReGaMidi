@@ -102,7 +102,7 @@ internal static class OfflinePackageVerification
 
             step.Restart();
             await VerifyRecordingWizardAsync(files.Folder, source);
-            checks.Add(new Check("Preparation checks, aligned cleanup A/B, synchronized stems and tabla A/B",
+            checks.Add(new Check("Preparation A/B, synchronized stems and tabla A/B, reviewed tempo before melody",
                 step.Elapsed.TotalSeconds));
 
             step.Restart();
@@ -261,14 +261,38 @@ internal static class OfflinePackageVerification
             studio.UseRecoveredTablaBox.IsChecked = true;
             studio.WizardLeadBox.SelectedIndex = 1;
             await studio.ContinueRecordingWizardAsync();
-            Require(studio.StageTitle.Text == "Tempo, Sa & melody" && studio.StageProgress.Value == 2,
-                "Analysis started before the user approved it.");
+            Require(studio.StageTitle.Text == "Tempo & rhythm" && studio.StageProgress.Value == 2
+                && studio.WizardTiming.Visibility == Visibility.Collapsed, "Timing started before the user approved it.");
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.WizardTiming.Visibility == Visibility.Visible && studio.TimingRegions.Items.Count == 1
+                && studio.StageProgress.Value == 2 && studio.ReviewTimingRhythmButton.IsEnabled,
+                "Timing was not available before melody analysis.");
+            studio.WizardTimingPreview.CursorSeconds = .7;
+            await studio.SplitWizardTimingAsync();
+            Require(studio.TimingRegions.Items.Count == 2 && studio.TimingRegions.SelectedIndex == 1,
+                "Splitting at the waveform playhead did not create two timing regions.");
+            studio.TimingRegions.SelectedIndex = 0;
+            studio.TimingKindBox.SelectedIndex = 2;
+            await studio.ApplyWizardTimingAsync();
+            studio.TimingRegions.SelectedIndex = 1;
+            studio.TimingKindBox.SelectedIndex = 1;
+            studio.TimingBpmBox.Text = "120";
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.StageProgress.Value == 2, "Timing advanced with unapplied section edits.");
+            await studio.ApplyWizardTimingAsync();
+            await studio.ContinueRecordingWizardAsync();
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.StageTitle.Text == "Sa & melody" && studio.StageProgress.Value == 3
+                && studio.ReviewPanel.Visibility == Visibility.Collapsed, "The melody ran before the timing was confirmed.");
             await studio.ContinueRecordingWizardAsync();
             await studio.ContinueRecordingWizardAsync();
             await studio.ContinueRecordingWizardAsync();
             Require(studio.ReviewPanel.Visibility == Visibility.Visible
                 && studio.LeadBox.SelectedItem is RecordingLeadOption { Source: RecordingLead.Other },
                 "Musical review did not use the lead chosen in the wizard.");
+            string[] regions = studio.ActualRegions.Items.OfType<string>().ToArray();
+            Require(regions.Length == 2 && regions[0].Contains("Free time") && regions[1].Contains("120 BPM"),
+                "Melody analysis replaced the reviewed tempo or free-time choices.");
 
         }
         finally

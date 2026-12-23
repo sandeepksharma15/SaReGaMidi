@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using SaReGaMidi.Music.Rhythm;
 using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.Music.Audio;
@@ -14,19 +13,21 @@ public static class RecordingTranscription
     public const int DraftTempo = 90;
 
     private const int Hop = SampleRate / RecordingPulse.FramesPerSecond;
-    private const int FramesPerMinute = 60 * RecordingPulse.FramesPerSecond;
     private const int Window = 320;
     private const int MinLag = 8;
     private const int MaxLag = 123;
     private const int UnitsPerMaatra = RecordingStemNote.UnitsPerMaatra;
-    private static readonly double[] _layakariRatios = [1.5, 2, 4];
 
     public static CompositionScore Create(float[] samples, string title, CancellationToken cancellationToken = default,
         float[]? pulseSource = null, IReadOnlyDictionary<RecordingStem, float[]>? accompaniment = null,
         RecordingLead lead = RecordingLead.Original)
+        => CreateOnTiming(RecordingTempoAnalysis.Detect(pulseSource ?? samples, title, cancellationToken),
+            samples, cancellationToken, accompaniment, lead);
+
+    public static CompositionScore CreateOnTiming(CompositionScore timingDraft, float[] samples,
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<RecordingStem, float[]>? accompaniment = null,
+        RecordingLead lead = RecordingLead.Original)
     {
-        if ((pulseSource ?? samples).Length == 0)
-            throw new ArgumentException("The recording contains no audio samples.", nameof(samples));
         if (accompaniment?.Keys.Any(stem => stem is not (RecordingStem.Bass or RecordingStem.Drums or RecordingStem.Other)) == true)
             throw new ArgumentException("The accompaniment must contain bass, drums or other stems.", nameof(accompaniment));
 
@@ -40,76 +41,9 @@ public static class RecordingTranscription
         int sa = evidence.SuggestedSa ?? 60;
         if (!hasMelody)
             runs = [new PitchRun(null, 0, pitches.Length)];
-        IReadOnlyList<RecordingPulse.PulseZone> zones = RecordingPulse.Detect(pulseSource ?? samples, cancellationToken);
-        bool hasIntro = zones.Count > 0 && zones[0].StartFrame > 1.5 * FramesPerMinute / zones[0].Bpm;
-        List<(int Frame, int FirstBeat, double Bpm, RecordingTimingKind Kind)> timing =
-        [
-            (0, 0, zones.Count == 0 || hasIntro ? DraftTempo : zones[0].Bpm,
-                zones.Count == 0 || hasIntro ? RecordingTimingKind.Uncertain : RecordingTimingKind.Metered)
-        ];
-        if (hasIntro)
-            AddRegion(zones[0].StartFrame, zones[0].Bpm, RecordingTimingKind.Metered);
-
-        for (int index = 1; index < zones.Count; index++)
-        {
-            var zone = zones[index];
-            var priorZone = zones[index - 1];
-            if (zone.StartFrame - priorZone.EndFrame > 2.5 * FramesPerMinute / priorZone.Bpm)
-                AddRegion(priorZone.EndFrame + (int)Math.Round(FramesPerMinute / priorZone.Bpm),
-                    DraftTempo, RecordingTimingKind.Uncertain);
-            if (timing[^1].Kind == RecordingTimingKind.Uncertain
-                || Math.Abs(zone.Bpm - timing[^1].Bpm) > timing[^1].Bpm * 0.12)
-                AddRegion(zone.StartFrame, zone.Bpm, RecordingTimingKind.Metered);
-        }
-
-        if (zones.Count > 0 && pitches.Length - zones[^1].EndFrame > 2.5 * FramesPerMinute / zones[^1].Bpm)
-            AddRegion(zones[^1].EndFrame + (int)Math.Round(FramesPerMinute / zones[^1].Bpm),
-                DraftTempo, RecordingTimingKind.Uncertain);
-
-        void AddRegion(int frame, double bpm, RecordingTimingKind kind)
-        {
-            var previous = timing[^1];
-            if (frame <= previous.Frame || frame >= pitches.Length)
-                return;
-            int regionBeats = Math.Max(1, (int)Math.Round((frame - previous.Frame) * previous.Bpm / FramesPerMinute));
-            double alignedBpm = regionBeats * (double)FramesPerMinute / (frame - previous.Frame);
-            timing[^1] = previous with { Bpm = alignedBpm };
-            timing.Add((frame, previous.FirstBeat + regionBeats, bpm, kind));
-        }
-
-        double GridPosition(double frame)
-        {
-            int left = 0;
-            int right = timing.Count - 1;
-            while (left < right)
-            {
-                int middle = (left + right + 1) / 2;
-                if (timing[middle].Frame <= frame)
-                    left = middle;
-                else
-                    right = middle - 1;
-            }
-            var region = timing[left];
-            return region.FirstBeat + (frame - region.Frame) * region.Bpm / FramesPerMinute;
-        }
-
-        double sourceSeconds = (pulseSource ?? samples).Length / (double)SampleRate;
-        double gridEnd = GridPosition(sourceSeconds * RecordingPulse.FramesPerSecond);
-        int beatCount = Math.Max(1, (int)Math.Ceiling(gridEnd - 0.000001));
-        int lastBeat = beatCount - 1;
-        double lastBeatSeconds = timing[^1].Frame / (double)RecordingPulse.FramesPerSecond
-            + (lastBeat - timing[^1].FirstBeat) * 60 / timing[^1].Bpm;
-
-        // Fit the final, possibly partial maatra without stretching the earlier beat grid.
-        int Quantize(int frame)
-        {
-            double beat = GridPosition(frame);
-            if (beat > lastBeat)
-                beat = lastBeat + Math.Clamp((beat - lastBeat) / (gridEnd - lastBeat), 0, 1);
-            return (int)Math.Round(beat * UnitsPerMaatra);
-        }
-
-        List<SwaraEvent>[] beats = WriteLead(pitches, runs, sa, beatCount, Quantize, cancellationToken, out var cues);
+        RecordingTimingMap map = RecordingTimingMap.Create(timingDraft);
+        int Quantize(int frame) => (int)Math.Round(map.WrittenMaatra(frame / (double)RecordingPulse.FramesPerSecond) * UnitsPerMaatra);
+        List<SwaraEvent>[] beats = WriteLead(pitches, runs, sa, map.MaatraCount, Quantize, cancellationToken, out var cues);
 
         List<RecordingStemNote>?[] partNotes = new List<RecordingStemNote>?[beats.Length];
         if (accompaniment is not null)
@@ -136,55 +70,27 @@ public static class RecordingTranscription
 
         string firstCue = hasMelody ? "Review estimated Sa, timing and ornaments against the recording."
             : "No sustained pitch was detected in the lead. Review the separated accompaniment.";
-        ScoreMaatra[] maatras = beats.Select((events, index) =>
-            new ScoreMaatra(0, events, string.Empty, cues.GetValueOrDefault(index)
-                ?? (index == 0 ? firstCue : string.Empty))
-            {
-                StemNotes = partNotes[index]
-            }).ToArray();
-        if (lastBeat > timing[^1].FirstBeat && Math.Abs(gridEnd - beatCount) > 0.000001)
-            maatras[lastBeat] = maatras[lastBeat] with { RecordingAnchors = [new RecordingAnchor(0, lastBeatSeconds)] };
-        List<ScoreSection> sections = [];
-        for (int index = 0; index < timing.Count; index++)
-        {
-            var region = timing[index];
-            int end = index + 1 < timing.Count ? timing[index + 1].FirstBeat : maatras.Length;
-            if (end <= region.FirstBeat)
-                continue;
-
-            int cycleBeat = region.FirstBeat % TaalCatalog.RecordingGrid.MaatraCount + 1;
-            string name = timing.Count == 1 ? "Melody" : $"Melody {index + 1}";
-            if (index > 0 && region.Kind == RecordingTimingKind.Metered && timing[index - 1].Kind == RecordingTimingKind.Metered)
-            {
-                double previous = timing[index - 1].Bpm;
-                double ratio = Math.Max(previous, region.Bpm) / Math.Min(previous, region.Bpm);
-                if (_layakariRatios.Any(factor => Math.Abs(ratio - factor) <= 0.08 * factor))
-                {
-                    ScoreMaatra first = maatras[region.FirstBeat];
-                    maatras[region.FirstBeat] = first with
-                    {
-                        Annotation = (first.Annotation + " Check whether the changed pulse is layakari.").TrimStart()
-                    };
-                }
-            }
-            maatras[region.FirstBeat] = maatras[region.FirstBeat] with
-            {
-                RecordingAnchors = [new RecordingAnchor(0, region.Frame / (double)RecordingPulse.FramesPerSecond)]
-            };
-            sections.Add(new ScoreSection(name, cycleBeat, maatras[region.FirstBeat..end])
-            {
-                RecordingBpm = region.Kind == RecordingTimingKind.Metered ? region.Bpm : null,
-                RecordingTiming = region.Kind
-            });
-        }
-        return new CompositionScore(title, TaalCatalog.RecordingGrid.Name, sections)
+        int cell = 0;
+        return timingDraft with
         {
             RecordingSa = sa,
             RecordingSaCents = evidence.Cents,
             LeadEvidence = evidence,
             HasRecordingStems = accompaniment is not null,
-            RecordingTempo = Math.Clamp((int)Math.Round(timing[0].Bpm), 20, 400),
-            RecordingEndSeconds = sourceSeconds
+            Sections = timingDraft.Sections.Select(section => section with
+            {
+                Maatras = section.Maatras.Select(maatra =>
+                {
+                    int index = cell++;
+                    string annotation = cues.GetValueOrDefault(index) ?? (index == 0 ? firstCue : "");
+                    return maatra with
+                    {
+                        Swaras = beats[index],
+                        StemNotes = partNotes[index],
+                        Annotation = (annotation + " " + maatra.Annotation).Trim()
+                    };
+                }).ToArray()
+            }).ToArray()
         };
     }
 

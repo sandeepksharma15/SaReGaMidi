@@ -83,7 +83,7 @@ public partial class RecordingRhythmWindow : Window
         SectionRhythmEvidence? evidence = section.RhythmEvidence;
         SectionHeading.Text = _regions[_selected].Label;
         EvidenceText.Text = section.RecordingTiming == RecordingTimingKind.Free
-            ? "Free-time section. Change its timing in the editor before assigning a cycle."
+            ? "Free-time section. Change the timing before assigning a cycle."
             : evidence is null ? "No rhythm analysis was saved for this section."
                 : evidence.Taals.Count == 0 && evidence.Meters.Count == 0
                     ? $"{evidence.Attacks} attacks · {evidence.Source} · No repeatable pattern strong enough to suggest."

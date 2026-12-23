@@ -12,9 +12,9 @@ namespace SaReGaMidi.UI;
 
 public partial class StudioWindow
 {
-    private enum RecordingStep { Preparation, Separation, Analysis, Review }
+    private enum RecordingStep { Preparation, Separation, Timing, Analysis, Review }
 
-    private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, Sa & melody", "Musical review"];
+    private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo & rhythm", "Sa & melody", "Musical review"];
     private readonly StemPlayback _stemPlayback;
     private bool _tablaReady;
     private bool _tablaRunning;
@@ -29,6 +29,13 @@ public partial class StudioWindow
         WizardIntroduction.Visibility = WizardStepPosition.Visibility = BackToWizardButton.Visibility = ContinueWizardButton.Visibility = Visibility.Visible;
         ReviewButton.Visibility = StemButtons.Visibility = Visibility.Collapsed;
         WizardLeadBox.DisplayMemberPath = nameof(RecordingLeadOption.Label);
+        WizardTimingPreview.EnablePreciseSeeking();
+        TimingKindBox.ItemsSource = new[]
+        {
+            new TimingKindChoice(RecordingTimingKind.Uncertain, "Uncertain"),
+            new TimingKindChoice(RecordingTimingKind.Metered, "Metered"),
+            new TimingKindChoice(RecordingTimingKind.Free, "Free time")
+        };
         foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             StemPreview(stem).Player.SharePlayback(_stemPlayback, StemMix.Channel(stem));
         _stemPlayback.Changed += (_, _) =>
@@ -88,6 +95,11 @@ public partial class StudioWindow
             Navigate(StudioScreen.MusicalReview);
             return;
         }
+        if (_nextRecordingStep == RecordingStep.Timing && _timingDirty)
+        {
+            StatusText.Text = "Apply or reset the section edits before confirming the timing.";
+            return;
+        }
         await RunRecordingStepAsync(_liveJob, _nextRecordingStep);
     }
 
@@ -128,19 +140,31 @@ public partial class StudioWindow
                     }
                     bool useCleanup = CleanupMatchesOptions && UseCleanupBox.IsChecked == true;
                     job.ChoosePreparedSource(useCleanup);
-                    _nextRecordingStep = job.IsMixed ? RecordingStep.Separation : RecordingStep.Analysis;
+                    _nextRecordingStep = job.IsMixed ? RecordingStep.Separation : RecordingStep.Timing;
                     StatusText.Text = useCleanup ? "The cleaned recording is ready for processing." : "The original recording is ready for processing.";
                     break;
                 case RecordingStep.Separation:
                     await job.SeparateAsync(progress, cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
+                    _nextRecordingStep = RecordingStep.Timing;
+                    StatusText.Text = "Four stems are ready. Listen and compare before detecting tempo and rhythm.";
+                    break;
+                case RecordingStep.Timing:
+                    if (_timingDraft is null)
+                    {
+                        job.UseTablaRecovery(UseRecoveredTablaBox.IsChecked == true);
+                        _timingDraft = await job.AnalyzeTimingAsync(progress, cancellation.Token);
+                        RefreshTimingRegions(0);
+                        _ = WizardTimingPreview.SetSourceAsync(job.CachedSource, _trackInfo!.Duration);
+                        StatusText.Text = "Timing is ready for review. Check sections and downbeats before transcribing melody.";
+                        break;
+                    }
                     _nextRecordingStep = RecordingStep.Analysis;
-                    StatusText.Text = "Four stems are ready. Listen and select the melody lead before running analysis.";
+                    StatusText.Text = "Timing confirmed. Continue to Sa and melody when ready.";
                     break;
                 case RecordingStep.Analysis:
                     RecordingLead lead = (WizardLeadBox.SelectedItem as RecordingLeadOption)?.Source ?? RecordingLead.Original;
-                    job.UseTablaRecovery(UseRecoveredTablaBox.IsChecked == true);
-                    CompositionScore draft = await job.AnalyzePreparedAsync(lead, progress, cancellation.Token);
+                    CompositionScore draft = await job.AnalyzePreparedAsync(lead, progress, cancellation.Token, _timingDraft);
                     cancellation.Token.ThrowIfCancellationRequested();
                     _liveDraft = draft;
                     _nextRecordingStep = RecordingStep.Review;
@@ -211,9 +235,9 @@ public partial class StudioWindow
             StageList.SelectedIndex = selected;
         _refreshingWizardLabels = false;
 
-        int skipped = mixed || _nextRecordingStep < RecordingStep.Analysis ? 0 : 1;
+        int skipped = mixed || _nextRecordingStep < RecordingStep.Timing ? 0 : 1;
         int completed = (int)_nextRecordingStep - skipped;
-        int total = mixed ? 3 : 2;
+        int total = mixed ? 4 : 3;
         StageProgress.Maximum = total;
         StageProgress.Value = completed;
         ProgressText.Text = running && _liveProgress is not null ? _liveProgress.Detail : $"{completed} of {total} processing stages complete";
@@ -240,8 +264,9 @@ public partial class StudioWindow
         {
             RecordingStep.Preparation => "Check the recording for clipping, channel levels and hum before choosing optional cleanup.",
             RecordingStep.Separation when mixed => "Play any combination of stems on a shared timeline. Use any waveform to seek and check your melody lead.",
-            RecordingStep.Separation => "Solo and isolated recordings go directly to musical analysis.",
-            RecordingStep.Analysis => "Build a draft of the pulse, Sa, melody, and accompaniment from the chosen lead and available rhythm evidence.",
+            RecordingStep.Separation => "Solo and isolated recordings go directly to tempo and rhythm.",
+            RecordingStep.Timing => "Listen to the recording, correct section tempi and mark the first sam or downbeat before transcribing.",
+            RecordingStep.Analysis => "Draft Sa, melody and accompaniment on the confirmed timing map.",
             _ => "Check the proposed Sa, timing and section rhythm before building the score."
         };
 
@@ -253,16 +278,19 @@ public partial class StudioWindow
         WizardPreparation.Visibility = step == RecordingStep.Preparation ? Visibility.Visible : Visibility.Collapsed;
         UpdatePreparationControls(running);
         WizardStemPreviews.Visibility = step == RecordingStep.Separation && mixed ? Visibility.Visible : Visibility.Collapsed;
-        bool allStemsReady = mixed && _nextRecordingStep >= RecordingStep.Analysis;
+        bool allStemsReady = mixed && _nextRecordingStep >= RecordingStep.Timing;
+        bool canChooseRecovery = _nextRecordingStep == RecordingStep.Timing && _timingDraft is null;
         WizardTablaRecovery.Visibility = allStemsReady ? Visibility.Visible : Visibility.Collapsed;
         RecoverTablaButton.Visibility = _tablaReady ? Visibility.Collapsed : Visibility.Visible;
-        RecoverTablaButton.IsEnabled = !running && _nextRecordingStep == RecordingStep.Analysis;
+        RecoverTablaButton.IsEnabled = !running && canChooseRecovery;
         TablaVersionControls.Visibility = UseRecoveredTablaBox.Visibility = _tablaReady ? Visibility.Visible : Visibility.Collapsed;
         TablaVersionControls.IsEnabled = !running;
-        UseRecoveredTablaBox.IsEnabled = !running && _nextRecordingStep == RecordingStep.Analysis;
-        WizardLeadControls.Visibility = mixed && _nextRecordingStep == RecordingStep.Analysis
+        UseRecoveredTablaBox.IsEnabled = !running && canChooseRecovery;
+        WizardLeadControls.Visibility = mixed && _nextRecordingStep >= RecordingStep.Timing && _nextRecordingStep <= RecordingStep.Analysis
             && step is RecordingStep.Separation or RecordingStep.Analysis ? Visibility.Visible : Visibility.Collapsed;
         WizardLeadBox.IsEnabled = !running;
+        WizardTiming.Visibility = step == RecordingStep.Timing && _timingDraft is not null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTimingControls();
         ContinueWizardButton.IsEnabled = !running && _liveJob is not null && step <= _nextRecordingStep;
         ContinueWizardButton.Content = step < _nextRecordingStep ? $"_Go to {_liveStages[(int)_nextRecordingStep]} →"
             : _flow.Job == StudioJobState.Cancelled ? "_Retry this step →"
@@ -270,7 +298,8 @@ public partial class StudioWindow
             {
                 RecordingStep.Preparation => _liveJob?.Quality is null ? "_Check recording" : "_Confirm preparation →",
                 RecordingStep.Separation => "_Separate sources →",
-                RecordingStep.Analysis => "_Analyze recording →",
+                RecordingStep.Timing => _timingDraft is null ? "_Detect tempo and rhythm" : "_Confirm timing →",
+                RecordingStep.Analysis => "_Analyze Sa and melody →",
                 _ => "_Review musical map →"
             };
     }
@@ -310,7 +339,8 @@ public partial class StudioWindow
     internal async Task RecoverWizardTablaAsync()
     {
         if (_liveJob is not { IsMixed: true } job || _tablaReady || _liveCancellation is not null
-            || _nextRecordingStep != RecordingStep.Analysis || StageList.SelectedIndex != (int)RecordingStep.Separation)
+            || _nextRecordingStep != RecordingStep.Timing || _timingDraft is not null
+            || StageList.SelectedIndex != (int)RecordingStep.Separation)
             return;
 
         using CancellationTokenSource cancellation = new();
@@ -392,6 +422,7 @@ public partial class StudioWindow
     private void StopWizardPreviews()
     {
         WizardOriginal.Stop();
+        WizardTimingPreview.Stop();
         _preparationPlayback?.Stop();
         _stemPlayback.Stop();
     }
@@ -401,6 +432,7 @@ public partial class StudioWindow
         _stemPlayback.Clear();
         WizardOriginal.ClearSource();
         ResetPreparationComparison();
+        ResetTimingReview();
         foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             StemPreview(stem).Player.ClearSource();
         _tablaReady = false;

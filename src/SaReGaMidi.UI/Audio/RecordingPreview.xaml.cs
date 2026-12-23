@@ -33,6 +33,7 @@ public partial class RecordingPreview : UserControl
     private bool _playing;
     private bool _opened;
     private bool _updatingPosition;
+    private bool _precisePosition;
     private StemPlayback? _stemPlayback;
     private StemChannels _channel;
 
@@ -121,7 +122,20 @@ public partial class RecordingPreview : UserControl
         SetPosition(0);
     }
 
-    private void Pause()
+    internal double CursorSeconds
+    {
+        get => PositionSlider.Value;
+        set => PositionSlider.Value = value;
+    }
+
+    internal void EnablePreciseSeeking()
+    {
+        _precisePosition = true;
+        PositionSlider.SmallChange = .01;
+        UpdatePositionDisplay(PositionSlider.Value);
+    }
+
+    internal void PausePlayback()
     {
         if (!_playing)
             return;
@@ -156,7 +170,7 @@ public partial class RecordingPreview : UserControl
             }
             if (_playing)
             {
-                Pause();
+                PausePlayback();
                 return;
             }
 
@@ -296,7 +310,8 @@ public partial class RecordingPreview : UserControl
     private void UpdatePositionDisplay(double seconds)
     {
         Plot.Progress = _duration > TimeSpan.Zero ? seconds / _duration.TotalSeconds : 0;
-        PositionLabel.Text = FormatTime(TimeSpan.FromSeconds(seconds));
+        TimeSpan time = TimeSpan.FromSeconds(seconds);
+        PositionLabel.Text = _precisePosition ? time.ToString(@"m\:ss\.ff") : FormatTime(time);
         StopButton.IsEnabled = _playing || seconds > 0;
     }
 

@@ -70,6 +70,10 @@ MIDI and PDF exports publish their file, exact versioned score snapshot, source 
 
 The self-contained ZIP is checked for x64 runtime files, Hindi OCR data, native dependencies, and all four pinned models. A native smoke check runs against the extracted executable with outbound traffic blocked and reports timings and peak working set. The release gate uses the same check. Mixcraft listening and long-recording performance remain separate acceptance checks. [Offline Windows verification](OFFLINE_WINDOWS.md)
 
+## Recording workflow · Tempo and rhythm checkpoint
+
+Tempo detection and rhythm review now precede Sa and melody analysis. Use the waveform to split a missed boundary, set a BPM or mark free or uncertain timing, and use the existing rhythm review to place sam or the downbeat. Section edits keep the surrounding source-time anchors fixed. The benchmark covers a free opening, separate metered sections, persisted cycle choices, and MIDI alignment across a reviewed tempo change.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.
