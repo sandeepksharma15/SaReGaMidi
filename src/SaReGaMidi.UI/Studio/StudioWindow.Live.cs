@@ -432,9 +432,16 @@ public partial class StudioWindow
     {
         if (_liveDraft is null)
             return;
-        ActualRegions.ItemsSource = _liveDraft.Sections.Select(section => section.RecordingBpm is double bpm
-            ? $"{section.Name} · {section.Maatras.Count} maatras · {bpm:0.#} BPM"
-            : $"{section.Name} · {section.Maatras.Count} maatras · fallback tempo").ToArray();
+        RecordingTimingMap timing = RecordingTimingMap.Create(_liveDraft);
+        int start = 0;
+        ActualRegions.ItemsSource = _liveDraft.Sections.Select(section =>
+        {
+            double from = timing.SourceSeconds(start);
+            start += section.Maatras.Count;
+            double to = timing.SourceSeconds(start);
+            string pulse = section.RecordingBpm is double bpm ? $"{bpm:0.#} BPM" : "Timing uncertain";
+            return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse}";
+        }).ToArray();
         ActualReviewSummary.Text = _liveDraft.HasRecordingStems
             ? "Separate melody, drums, bass and other instruments are ready. Review the estimated Sa before saving."
             : "Solo melody is ready. Review the estimated Sa before saving.";

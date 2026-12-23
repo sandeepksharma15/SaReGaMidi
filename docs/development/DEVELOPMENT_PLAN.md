@@ -42,6 +42,14 @@ The normal studio routes use the current offline Media Foundation decoder, HT-De
 
 Native Windows acceptance covers both supplied scan sets, mixed and isolated recordings, cancellation and retry, older workspace reopening, and export with network access disabled. Source-time anchors, synchronized real-audio playback, and finer timing edits belong to P0.3.
 
+## P0.3 timing and listening
+
+Recording scores keep their local timing anchors beside the editable maatras. Source seconds drive playback, and the editor maps them back to the current maatra and swara. The source selector switches between the original and saved stems. Use Score, Source or Together with the same seek position, and loop the whole recording, a notation selection or a saved passage. The Together offset compensates for fixed audio-device latency. New imports flag uncertain pulse regions for review. Set a free, metered or uncertain region in **Edit timing at selection** and use the entry beat to correct sam or start on a pickup. Older recordings derive an initial map from their saved tempos and decoded length.
+
+Recording MIDI preserves elapsed source time between anchors. Free and uncertain passages use tempo events for this purpose while the score retains its region labels. Scans use their existing notation and export path.
+
+The portable regression fixture measures mapped MIDI against known source timestamps through an unmetered intro, pickup and two tempi. It also covers sub-maatra anchors, a partial last maatra, seeking back into a sustained note and replaying a saved range. Windows acceptance should play the original and drums from the same position, switch stems during playback, loop across a tempo boundary, and confirm Together alignment with the output device after a seek. Repeat with networking disabled.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

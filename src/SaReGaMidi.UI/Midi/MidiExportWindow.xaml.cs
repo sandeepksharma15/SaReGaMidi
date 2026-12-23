@@ -20,7 +20,14 @@ public partial class MidiExportWindow : Window
             TrackDescription.Text = score.HasRecordingStems
                 ? "Recording MIDI contains separate Melody, Drums, Bass and Other Instruments tracks."
                 : "Each maatra occupies one quarter note. Recording MIDI contains the melody track.";
-            if (score.Sections.Any(section => section.RecordingBpm.HasValue))
+            if (RecordingTimingMap.HasExplicitTiming(score))
+            {
+                TempoLabel.Visibility = Visibility.Collapsed;
+                TempoBox.Visibility = Visibility.Collapsed;
+                RecordedTempoText.Text = "Preserves the source timing of the selected passage. Free and uncertain regions use MIDI tempo events to reproduce their saved durations.";
+                RecordedTempoText.Visibility = Visibility.Visible;
+            }
+            else if (score.Sections.Any(section => section.RecordingBpm.HasValue))
             {
                 TempoLabel.Visibility = Visibility.Collapsed;
                 TempoBox.Visibility = Visibility.Collapsed;

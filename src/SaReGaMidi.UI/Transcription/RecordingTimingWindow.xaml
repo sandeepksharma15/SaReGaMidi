@@ -1,0 +1,32 @@
+<Window x:Class="SaReGaMidi.UI.RecordingTimingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Recording timing" Width="440" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource WorkspaceWindow}">
+    <StackPanel Margin="24">
+        <TextBlock x:Name="MaatraHeading" Style="{StaticResource Heading}" Margin="0,0,0,8" />
+        <TextBlock x:Name="AnchorSummary" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+        <Label Content="Position _within maatra (0 = start)" Target="{Binding ElementName=AnchorOffset}" />
+        <TextBox x:Name="AnchorOffset" Text="0" />
+        <Label Content="Source _seconds" Target="{Binding ElementName=AnchorSeconds}" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Use playhead" Click="UsePlayhead_Click" Margin="6,0,0,0" />
+            <TextBox x:Name="AnchorSeconds" />
+        </DockPanel>
+        <CheckBox x:Name="RemoveAnchor" Content="Clear the anchor at this position" Margin="0,6,0,10" />
+        <Label Content="Region _timing" Target="{Binding ElementName=TimingKind}" />
+        <ComboBox x:Name="TimingKind" />
+        <Label Content="_Entry beat (1 = sam/downbeat)" Target="{Binding ElementName=EntryBeat}" />
+        <TextBox x:Name="EntryBeat" />
+        <TextBlock Text="Enter a beat here to start the region at this maatra. A later beat lets the phrase begin with a pickup."
+                   TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,4,0,4" />
+        <Label Content="Source _end (seconds)" Target="{Binding ElementName=EndSeconds}" />
+        <TextBox x:Name="EndSeconds" />
+        <TextBlock x:Name="ValidationText" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                   Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" IsCancel="True" Style="{StaticResource ActionButton}" Margin="0,0,8,0" />
+            <Button Content="_Apply" IsDefault="True" Click="Apply_Click" Style="{StaticResource PrimaryButton}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 
 namespace SaReGaMidi.Music.Audio;
@@ -53,9 +52,7 @@ internal static class RecordingPulse
                 onsets[^1] = frame;
         }
 
-        IReadOnlyList<PulseZone> zones = Group(onsets);
-        // Sparse periodic excerpts do not establish a pulse for the full recording.
-        return zones.Sum(zone => zone.EndFrame - zone.StartFrame) >= envelope.Length * 0.65 ? zones : [];
+        return Group(onsets);
     }
 
     private static IReadOnlyList<PulseZone> Group(List<int> onsets)

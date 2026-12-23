@@ -16,6 +16,10 @@ public sealed class TranscriptionRow : INotifyPropertyChanged
 
     internal double? RecordingBpm { get; set; }
 
+    internal RecordingTimingKind? RecordingTiming { get; set; }
+
+    internal IReadOnlyList<RecordingAnchor>? RecordingAnchors { get; set; }
+
     internal IReadOnlyList<RecordingStemNote>? StemNotes { get; set; }
 
     public string Beat

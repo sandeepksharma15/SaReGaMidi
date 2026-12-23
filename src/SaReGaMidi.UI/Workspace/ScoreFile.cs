@@ -177,6 +177,12 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
         {
             throw new InvalidDataException("A repeat pass points outside the written score.");
         }
+        bool sourceTiming = RecordingTimingMap.HasExplicitTiming(score);
+        if ((sourceTiming || score.Sections.Any(section => section.RecordingTiming.HasValue))
+            && (pageCount != 0 || score.RecordingSa is null))
+            throw new InvalidDataException("Source timing is only available for a recording score.");
+        if (sourceTiming)
+            _ = RecordingTimingMap.Create(score);
     }
 
     private sealed record Document(int Version, CompositionScore Score);

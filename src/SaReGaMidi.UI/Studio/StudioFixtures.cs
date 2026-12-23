@@ -20,7 +20,6 @@ internal sealed record StudioPage(int Number, string Path, BitmapSource Preview,
 
 internal static class StudioFixtures
 {
-    private const int SampleRate = 8000;
     internal static string WorkFolder(string workFolder) => Path.Combine(workFolder, ".studio-demo");
 
     internal static StudioPage CreatePage(string folder, int number)
@@ -94,25 +93,30 @@ internal static class StudioFixtures
         return CompositionWorkspace.ImportRecordingAsync(folder, path, (recording, token) =>
         {
             bool mixed = source == StudioSource.Mixed;
+            WriteAudition(recording, mixed ? "mix" : "solo", token, review.FirstTempo, review.SecondTempo);
             if (mixed)
             {
                 foreach (string stem in new[] { "vocals", "drums", "bass", "other" })
-                    WriteAudition(Path.Combine(Path.GetDirectoryName(recording)!, $"{stem}.wav"), stem, token);
+                    WriteAudition(Path.Combine(Path.GetDirectoryName(recording)!, $"{stem}.wav"), stem, token,
+                        review.FirstTempo, review.SecondTempo);
             }
 
             return StudioFixtureScore.Recording(source, review);
         }, CancellationToken.None);
     }
 
-    internal static void WriteAudition(string path, string source, CancellationToken cancellationToken = default)
+    internal static void WriteAudition(string path, string source, CancellationToken cancellationToken = default,
+        int firstTempo = 90, int secondTempo = 90)
     {
-        const int samplesPerBeat = SampleRate * 2 / 3;
+        const int SampleRate = StudioFixtureScore.SampleRate;
         using WaveFileWriter writer = new(path, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1));
-        float[] samples = new float[samplesPerBeat];
+        float[] firstRegion = new float[StudioFixtureScore.SamplesPerMaatra(firstTempo)];
+        float[] secondRegion = new float[StudioFixtureScore.SamplesPerMaatra(secondTempo)];
         int[] melody = [65, 65, 64, 60, 60, 64, 62, 60, 65, 64, 60, 60, 64, 62, 60, 65];
         for (int beat = 0; beat < melody.Length; beat++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            float[] samples = beat < melody.Length / 2 ? firstRegion : secondRegion;
             for (int frame = 0; frame < samples.Length; frame++)
             {
                 double seconds = frame / (double)SampleRate;

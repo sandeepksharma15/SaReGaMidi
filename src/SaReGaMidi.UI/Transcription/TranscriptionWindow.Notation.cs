@@ -190,7 +190,8 @@ public partial class TranscriptionWindow
             TranscriptionRow row = _rows[index];
             bool newSection = index == 0 || row.StartBeat.HasValue
                 || !string.Equals(section, row.Section, StringComparison.OrdinalIgnoreCase);
-            int beat = int.TryParse(row.Beat, out int cycleBeat) ? cycleBeat : 0;
+            int beat = row.RecordingTiming != RecordingTimingKind.Free && int.TryParse(row.Beat, out int cycleBeat)
+                ? cycleBeat : 0;
 
             if (newSection || row.StartsPrintedLine == true || (row.StartsPrintedLine is null && columns >= lineLength))
             {
@@ -198,7 +199,12 @@ public partial class TranscriptionWindow
                 {
                     TextBlock heading = new()
                     {
-                        Text = RanjishHiSahiDraft.DisplaySectionName(row.Section),
+                        Text = RanjishHiSahiDraft.DisplaySectionName(row.Section) + (row.RecordingTiming switch
+                        {
+                            RecordingTimingKind.Free => " · Free time",
+                            RecordingTimingKind.Uncertain => " · Timing uncertain",
+                            _ => string.Empty
+                        }),
                         FontFamily = new FontFamily("Nirmala UI"),
                         FontWeight = FontWeights.SemiBold,
                         Margin = new Thickness(0, 8, 0, 4)
@@ -291,6 +297,7 @@ public partial class TranscriptionWindow
             incoming = outgoing;
         }
         HighlightPlayingSwara(_playingPosition);
+        ShowRecordingMaatra();
         ShowPhraseSelection();
     }
 
@@ -369,7 +376,8 @@ public partial class TranscriptionWindow
         cell.SetResourceReference(StyleProperty, "NotationCell");
         _notationCells.Add(cell);
 
-        string beatLabel = string.IsNullOrEmpty(row.Beat) ? string.Empty : $", beat {row.Beat}";
+        string beatLabel = string.IsNullOrEmpty(row.Beat) || row.RecordingTiming == RecordingTimingKind.Free
+            ? string.Empty : $", beat {row.Beat}";
         string reviewLabel = needsReview ? $", {row.Annotation}" : string.Empty;
         AutomationProperties.SetName(cell, $"Maatra {index + 1}{beatLabel}, {row.Swaras}, {row.Lyrics}{reviewLabel}");
         cell.Click += NotationCell_Click;

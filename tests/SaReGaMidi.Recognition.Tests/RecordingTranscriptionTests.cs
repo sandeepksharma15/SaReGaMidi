@@ -87,16 +87,19 @@ public sealed class RecordingTranscriptionTests
             int end = loaded.Sections[1].Maatras.Count;
             MidiFile complete = WriteMidi(loaded, new ScorePass("Whole recording", 0, boundary + end));
             TempoEvent[] tempos = complete.Events[0].OfType<TempoEvent>().ToArray();
-            Assert.Equal([0, boundary * 960L], tempos.Select(item => item.AbsoluteTime));
+            Assert.Equal([0, boundary * 960L, (boundary + end - 1) * 960L], tempos.Select(item => item.AbsoluteTime));
             Assert.InRange(tempos[0].MicrosecondsPerQuarterNote, 960000, 1050000);
             Assert.InRange(tempos[1].MicrosecondsPerQuarterNote, 480000, 520000);
             Assert.Contains(complete.Events[0].OfType<NoteOnEvent>(),
                 note => note.Velocity > 0 && note.AbsoluteTime < tempos[1].AbsoluteTime && note.OffEvent.AbsoluteTime > tempos[1].AbsoluteTime);
 
             MidiFile latter = WriteMidi(loaded, new ScorePass("Second section", boundary, end));
-            TempoEvent initial = Assert.Single(latter.Events[0].OfType<TempoEvent>());
+            TempoEvent initial = latter.Events[0].OfType<TempoEvent>().First();
             Assert.Equal(0, initial.AbsoluteTime);
             Assert.Equal(tempos[1].MicrosecondsPerQuarterNote, initial.MicrosecondsPerQuarterNote);
+            double encodedSeconds = (tempos[0].MicrosecondsPerQuarterNote * boundary
+                + tempos[1].MicrosecondsPerQuarterNote * (end - 1) + tempos[2].MicrosecondsPerQuarterNote) / 1_000_000d;
+            Assert.Equal(17, encodedSeconds, 5);
             Assert.Contains(latter.Events[0].OfType<NoteOnEvent>(), note => note.Velocity > 0 && note.AbsoluteTime == 0);
             Assert.Contains("layakari", loaded.Sections[1].Maatras[0].Annotation, StringComparison.Ordinal);
         }

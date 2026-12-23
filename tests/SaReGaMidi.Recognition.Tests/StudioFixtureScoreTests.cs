@@ -34,11 +34,15 @@ public sealed class StudioFixtureScoreTests
         Assert.Equal(61, score.RecordingSa);
         Assert.Equal(mixed, score.HasRecordingStems);
         Assert.Contains("Free time", score.Sections[0].Maatras[0].Annotation);
+        Assert.Equal(RecordingTimingKind.Free, score.Sections[0].RecordingTiming);
+        RecordingTimingMap timing = RecordingTimingMap.Create(score);
+        Assert.Equal(5.714, timing.SourceSeconds(8), 6);
+        Assert.Equal(10.714, timing.EndSeconds, 6);
 
         MidiFile midi = Render(score);
         Assert.Equal(trackCount, midi.Tracks);
         Assert.Equal(65, midi.Events[0].OfType<NoteOnEvent>().First(note => note.Velocity > 0).NoteNumber);
-        Assert.Equal([714286, 625000], midi.Events[0].OfType<TempoEvent>().Select(tempo => tempo.MicrosecondsPerQuarterNote));
+        Assert.Equal([714250, 625000], midi.Events[0].OfType<TempoEvent>().Select(tempo => tempo.MicrosecondsPerQuarterNote));
     }
 
     private static MidiFile Render(CompositionScore score)

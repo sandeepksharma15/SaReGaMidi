@@ -12,12 +12,6 @@
         <StatusBar DockPanel.Dock="Bottom" Style="{StaticResource WorkspaceStatusBar}" Margin="0,12,0,0">
             <StatusBarItem>
                 <StackPanel Orientation="Horizontal">
-                    <ComboBox x:Name="DemoTransport" Visibility="Collapsed" SelectedIndex="0" Margin="0,0,6,0"
-                              AutomationProperties.Name="Demo transport source">
-                        <ComboBoxItem Content="Score" />
-                        <ComboBoxItem Content="Original" />
-                        <ComboBoxItem Content="Together" />
-                    </ComboBox>
                     <Button x:Name="PlayButton" Content="▶  _Play" Click="Play_Click" IsEnabled="False"
                             Style="{StaticResource ActionButton}" MinWidth="76" />
                     <CheckBox x:Name="MelodyBox" Content="Melody" IsChecked="True" Margin="12,0,0,0"
@@ -68,20 +62,45 @@
                         <ComboBox x:Name="SourcePages" SelectionChanged="SourcePages_SelectionChanged"
                                   AutomationProperties.Name="Source scan" MinWidth="100" />
                     </DockPanel>
-                    <StackPanel x:Name="RecordingPanel" Visibility="Collapsed" DockPanel.Dock="Top">
-                        <TextBlock x:Name="RecordingTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <TextBlock Text="Compare the draft with the source recording." TextWrapping="Wrap" Margin="0,6,0,8" />
-                        <ComboBox x:Name="RecordingSourceBox" DisplayMemberPath="Label" Visibility="Collapsed"
-                                  AutomationProperties.Name="Recording source"
-                                  SelectionChanged="RecordingSource_Changed" Margin="0,0,0,8" />
-                        <WrapPanel>
-                            <Button Content="Play recording" Click="PlaySource_Click" Margin="0,0,6,0" />
-                            <Button Content="Pause" Click="PauseSource_Click" Margin="0,0,6,0" />
-                            <Button Content="Restart" Click="RestartSource_Click" />
-                        </WrapPanel>
-                        <MediaElement x:Name="SourceAudio" LoadedBehavior="Manual" UnloadedBehavior="Close"
-                                      MediaFailed="SourceAudio_MediaFailed" MediaEnded="SourceAudio_MediaEnded" Height="0" />
-                    </StackPanel>
+                    <ScrollViewer x:Name="RecordingScroll" Visibility="Collapsed" DockPanel.Dock="Top"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="RecordingPanel">
+                            <TextBlock x:Name="RecordingTitle" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <Label Content="Playback" Target="{Binding ElementName=RecordingMode}" Margin="0,10,0,0" />
+                            <ComboBox x:Name="RecordingMode" SelectedIndex="1" SelectionChanged="RecordingMode_Changed"
+                                      AutomationProperties.Name="Recording playback mode">
+                                <ComboBoxItem Content="Score" />
+                                <ComboBoxItem Content="Source" />
+                                <ComboBoxItem Content="Together" />
+                            </ComboBox>
+                            <Label Content="Source track" Target="{Binding ElementName=RecordingSourceBox}" />
+                            <ComboBox x:Name="RecordingSourceBox" DisplayMemberPath="Label"
+                                      AutomationProperties.Name="Recording source" SelectionChanged="RecordingMode_Changed" />
+                            <Label Content="Playback range" Target="{Binding ElementName=RecordingRange}" />
+                            <ComboBox x:Name="RecordingRange" SelectionChanged="RecordingMode_Changed"
+                                      AutomationProperties.Name="Recording playback range" />
+                            <TextBlock Margin="0,10,0,4" x:Name="RecordingTimeText" Style="{StaticResource MutedText}" />
+                            <Slider x:Name="RecordingSeek" IsMoveToPointEnabled="True" SmallChange="0.1" LargeChange="1"
+                                    ValueChanged="RecordingSeek_Changed" AutomationProperties.Name="Source position in seconds" />
+                            <WrapPanel Margin="0,8,0,6">
+                                <ContentControl x:Name="RecordingPlaySlot" Margin="0,0,6,6" />
+                                <Button Content="Go to selection" Click="SeekSelection_Click" Margin="0,0,6,6" />
+                                <Button Content="Reset" Click="ResetRecording_Click" Margin="0,0,6,6" />
+                            </WrapPanel>
+                            <CheckBox x:Name="RecordingLoop" Content="Loop playback range" Margin="0,0,0,8"
+                                      Checked="RecordingMode_Changed" Unchecked="RecordingMode_Changed" />
+                            <Label Content="Source volume" Target="{Binding ElementName=RecordingVolume}" />
+                            <Slider x:Name="RecordingVolume" Maximum="1" Value="0.8" SmallChange="0.05"
+                                    ValueChanged="RecordingVolume_Changed" AutomationProperties.Name="Source volume" />
+                            <Label Content="Score offset (ms)" Target="{Binding ElementName=RecordingOffset}" Margin="0,6,0,0" />
+                            <TextBox x:Name="RecordingOffset" Text="0" ToolTip="Positive values make the score sound earlier in Together mode."
+                                     LostKeyboardFocus="RecordingMode_Changed" />
+                            <Separator Margin="0,12,0,8" />
+                            <TextBlock x:Name="RecordingRegionText" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                            <Button Content="Edit timing at selection…" Click="EditRecordingTiming_Click"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </ScrollViewer>
                     <ScrollViewer x:Name="ScanScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Image x:Name="ScanImage" Width="{Binding ViewportWidth, ElementName=ScanScroll}"
                                Stretch="Uniform" VerticalAlignment="Top" AutomationProperties.Name="Source scan preview" />

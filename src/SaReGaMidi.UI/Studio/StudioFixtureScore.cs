@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SaReGaMidi.Music;
@@ -10,6 +11,10 @@ internal sealed record StudioReview(int Sa, int FirstTempo, int SecondTempo, str
 
 internal static class StudioFixtureScore
 {
+    internal const int SampleRate = 8000;
+
+    internal static int SamplesPerMaatra(int tempo) => SampleRate * 60 / tempo;
+
     private static readonly string[][] _notes =
     [
         ["Ma", "Ma", "Ga Ma", "Sa", "-", "Ga", "Re Ga", "Sa"],
@@ -24,6 +29,8 @@ internal static class StudioFixtureScore
     internal static CompositionScore Recording(StudioSource source, StudioReview review)
     {
         bool mixed = source == StudioSource.Mixed;
+        double secondStart = 8d * SamplesPerMaatra(review.FirstTempo) / SampleRate;
+        double end = secondStart + 8d * SamplesPerMaatra(review.SecondTempo) / SampleRate;
         Taal rhythm = TaalCatalog.FindByName(review.Taal) ?? TaalCatalog.RecordingGrid;
         return new CompositionScore("Apni dhun mein · Recording demo", rhythm.Name,
         [
@@ -33,6 +40,7 @@ internal static class StudioFixtureScore
         {
             RecordingSa = review.Sa,
             RecordingTempo = review.FirstTempo,
+            RecordingEndSeconds = end,
             HasRecordingStems = mixed
         };
 
@@ -51,9 +59,17 @@ internal static class StudioFixtureScore
                     new RecordingStemNote(RecordingStem.Bass, 40 + index % 4, 72, 0, 9),
                     new RecordingStemNote(RecordingStem.Other, 60 + index % 5, 66, 2, 7)
                 ] : null,
-                Annotation = index == 0 ? $"Demo lead: {review.Lead}. Opening: {review.Opening}." : maatra.Annotation
+                Annotation = index == 0 ? $"Demo lead: {review.Lead}. Opening: {review.Opening}." : maatra.Annotation,
+                RecordingAnchors = index == 0 ? [new RecordingAnchor(0, phrase == 0 ? 0 : secondStart)] : null
             }).ToArray();
-            return section with { Maatras = maatras, RecordingBpm = tempo };
+            return section with
+            {
+                Maatras = maatras,
+                RecordingBpm = tempo,
+                RecordingTiming = phrase != 0 ? RecordingTimingKind.Metered
+                    : string.Equals(review.Opening, "Free time", StringComparison.OrdinalIgnoreCase)
+                        ? RecordingTimingKind.Free : RecordingTimingKind.Uncertain
+            };
         }
 
         SwaraPitch RelativePitch(int midi)

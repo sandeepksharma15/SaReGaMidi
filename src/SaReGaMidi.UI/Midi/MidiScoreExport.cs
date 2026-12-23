@@ -15,12 +15,14 @@ internal static class MidiScoreExport
 
     internal static byte[] Render(CompositionScore score, ScorePass passage, int sa, int tempo,
         IDictionary<long, (int Maatra, int Swara)>? noteStarts = null, int rareCutoff = 5, bool immediateStart = false,
-        bool smoothChords = false)
+        bool smoothChords = false, RecordingTimingMap? sourceTiming = null, bool auditionUnclearAsRests = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(tempo, 20);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(tempo, 400);
         Taal taal = TaalCatalog.FindByName(score.TaalName) ?? throw new InvalidDataException("Choose a taal.");
         bool includeAccompaniment = score.RecordingSa is null;
+        if (!includeAccompaniment && sourceTiming is null && RecordingTimingMap.HasExplicitTiming(score))
+            sourceTiming = RecordingTimingMap.Create(score);
         bool hasStemTracks = !includeAccompaniment && score.HasRecordingStems;
         string?[] bols = taal.Vibhaags.SelectMany(division => division.Theka).ToArray();
         MidiEventCollection file = new(1, Resolution);
@@ -41,7 +43,7 @@ internal static class MidiScoreExport
             throw new InvalidDataException("Choose a non-empty passage within the score.");
 
         PlaybackTimeline timeline = ScorePerformance.BuildTimeline(score, [passage]);
-        if (timeline.UnclearBeats.FirstOrDefault() is PlaybackBeat unclear)
+        if (!auditionUnclearAsRests && timeline.UnclearBeats.FirstOrDefault() is PlaybackBeat unclear)
             throw new InvalidDataException($"Resolve the unclear swara in {unclear.Section}, beat {unclear.TaalBeat} (written maatra {unclear.WrittenIndex + 1}).");
 
         long[] offsets = new long[timeline.Beats.Count];
@@ -70,7 +72,7 @@ internal static class MidiScoreExport
                     WriteDrums(drums, bols, (int)((nextBeat + step) % taal.MaatraCount), (elapsed + step) * Resolution);
             }
             int microseconds = (int)Math.Round(60_000_000d / (beat.RecordingBpm ?? tempo));
-            if (microseconds != lastTempo)
+            if (sourceTiming is null && microseconds != lastTempo)
             {
                 melody.Add(new TempoEvent(microseconds, beat.Position == 0 ? 0 : (elapsed + gap) * Resolution));
                 lastTempo = microseconds;
@@ -81,6 +83,8 @@ internal static class MidiScoreExport
                 WriteDrums(drums, bols, beat.TaalBeat - 1, elapsed * Resolution);
             elapsed++;
         }
+        if (sourceTiming is not null)
+            WriteSourceTempos(melody, sourceTiming, passage);
 
         List<MelodyNote> notes = [];
         int[] scale = FrequentOffsets(score, rareCutoff);
@@ -167,6 +171,36 @@ internal static class MidiScoreExport
         using MemoryStream output = new();
         MidiFile.Export(output, file);
         return output.ToArray();
+    }
+
+    private static void WriteSourceTempos(IList<MidiEvent> melody, RecordingTimingMap timing, ScorePass passage)
+    {
+        int start = passage.StartMaatra;
+        int end = start + passage.MaatraCount;
+        double origin = timing.SourceSeconds(start);
+        long endTick = (long)passage.MaatraCount * Resolution;
+        long[] ticks = timing.Points.Where(point => point.Maatra > start && point.Maatra < end)
+            .Select(point => (long)Math.Round((point.Maatra - start) * Resolution))
+            .Where(tick => tick > 0 && tick < endTick)
+            .Append(endTick).Distinct().ToArray();
+        long from = 0;
+        int previousTempo = 0;
+        double elapsedMicroseconds = 0;
+        foreach (long to in ticks)
+        {
+            double target = (timing.SourceSeconds(start + to / (double)Resolution) - origin) * 1_000_000;
+            double maatras = (to - from) / (double)Resolution;
+            double tempo = Math.Round((target - elapsedMicroseconds) / maatras);
+            if (tempo is < 1 or > 0xFFFFFF)
+                throw new InvalidDataException("These timing anchors are too far apart in time for the written passage's MIDI grid.");
+
+            int microseconds = (int)tempo;
+            if (microseconds != previousTempo)
+                melody.Add(new TempoEvent(microseconds, from));
+            elapsedMicroseconds += microseconds * maatras;
+            previousTempo = microseconds;
+            from = to;
+        }
     }
 
     private static void WriteRecordingStems(CompositionScore score, ScorePass passage, int transpose,

@@ -149,13 +149,14 @@
     </Style>
     <Style x:Key="NotationCell" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Cell" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
-                            BorderBrush="Transparent" BorderThickness="1">
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>

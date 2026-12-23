@@ -27,6 +27,7 @@ public partial class TranscriptionWindow : Window
     private bool _dirty;
     private int? _recordingSa;
     private bool _hasRecordingStems;
+    private double? _recordingEndSeconds;
 
     #endregion
 
@@ -58,13 +59,10 @@ public partial class TranscriptionWindow : Window
             : TaalCatalog.All.Prepend(TaalCatalog.RecordingGrid);
         if (workspace.RecordingPath is string recording)
         {
-            if (_studioDemo)
-                DemoTransport.Visibility = Visibility.Visible;
             SourcePages.Visibility = Visibility.Collapsed;
             ScanScroll.Visibility = Visibility.Collapsed;
-            RecordingPanel.Visibility = Visibility.Visible;
+            RecordingScroll.Visibility = Visibility.Visible;
             RecordingTitle.Text = workspace.RecordingName;
-            SourceAudio.Source = new Uri(recording);
             List<RecordingSource> sources = [new("Original recording", recording)];
             foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             {
@@ -72,12 +70,11 @@ public partial class TranscriptionWindow : Window
                 if (File.Exists(path))
                     sources.Add(new RecordingSource(stem == RecordingStem.Other ? "Other instruments" : stem.ToString(), path));
             }
-            if (sources.Count > 1)
-            {
-                RecordingSourceBox.ItemsSource = sources;
-                RecordingSourceBox.SelectedIndex = 0;
-                RecordingSourceBox.Visibility = Visibility.Visible;
-            }
+            RecordingSourceBox.ItemsSource = sources;
+            RecordingSourceBox.SelectedIndex = 0;
+            ((Panel)PlayButton.Parent).Children.Remove(PlayButton);
+            RecordingPlaySlot.Content = PlayButton;
+            InitializeRecordingTransport();
             ThekaBox.IsChecked = false;
             ChordsBox.IsChecked = false;
             BassBox.IsChecked = false;
@@ -135,6 +132,8 @@ public partial class TranscriptionWindow : Window
             CompositionScore? score = await _scoreFile.LoadAsync();
             if (score is not null)
                 DisplayScore(score);
+            if (_workspace.RecordingPath is not null)
+                LoadRecordingDuration();
 
             _canEdit = true;
             GenerateDraftButton.Visibility = _workspace.RecordingPath is null && !_studioDemo ? Visibility.Visible : Visibility.Collapsed;
@@ -158,38 +157,6 @@ public partial class TranscriptionWindow : Window
     }
 
     private sealed record RecordingSource(string Label, string Path);
-
-    private void RecordingSource_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (RecordingSourceBox.SelectedItem is not RecordingSource source)
-            return;
-
-        StopDemoOriginal();
-        SourceAudio.Stop();
-        SourceAudio.Source = new Uri(source.Path);
-    }
-
-    private void PlaySource_Click(object sender, RoutedEventArgs e)
-    {
-        _playbackCancellation?.Cancel();
-        SourceAudio.Play();
-    }
-
-    private void PauseSource_Click(object sender, RoutedEventArgs e) => SourceAudio.Pause();
-
-    private void RestartSource_Click(object sender, RoutedEventArgs e)
-    {
-        SourceAudio.Stop();
-        PlaySource_Click(sender, e);
-    }
-
-    private void SourceAudio_MediaFailed(object sender, ExceptionRoutedEventArgs e)
-    {
-        StopDemoOriginal();
-        StatusText.Text = $"Could not play the source recording. {e.ErrorException.Message}";
-    }
-
-    private void SourceAudio_MediaEnded(object sender, RoutedEventArgs e) => StopDemoOriginal();
 
     private void Reference_Click(object sender, RoutedEventArgs e)
     {
@@ -306,6 +273,7 @@ public partial class TranscriptionWindow : Window
             _recordingSa = sa;
             AnalysisSa.SelectedIndex = sa - 48;
         }
+        _recordingEndSeconds = score.RecordingEndSeconds;
         _hasRecordingStems = score.HasRecordingStems;
         if (_hasRecordingStems)
         {
@@ -333,6 +301,8 @@ public partial class TranscriptionWindow : Window
                     Section = RanjishHiSahiDraft.DisplaySectionName(section.Name),
                     StartBeat = startBeat,
                     RecordingBpm = section.RecordingBpm,
+                    RecordingTiming = section.RecordingTiming,
+                    RecordingAnchors = maatra.RecordingAnchors,
                     StemNotes = maatra.StemNotes,
                     Swaras = maatra.Swaras.Count == 0 ? string.Empty : MaatraNotation.Format(maatra.Swaras),
                     IsBlank = maatra.Swaras.Count == 0,
@@ -378,7 +348,11 @@ public partial class TranscriptionWindow : Window
 
                 currentName = sectionName;
                 maatras = [];
-                sections.Add(new ScoreSection(sectionName, startBeat, maatras.AsReadOnly()) { RecordingBpm = row.RecordingBpm });
+                sections.Add(new ScoreSection(sectionName, startBeat, maatras.AsReadOnly())
+                {
+                    RecordingBpm = row.RecordingBpm,
+                    RecordingTiming = row.RecordingTiming
+                });
             }
 
             try
@@ -389,6 +363,7 @@ public partial class TranscriptionWindow : Window
                 {
                     ShowGrouping = row.ShowGrouping,
                     StemNotes = row.StemNotes,
+                    RecordingAnchors = row.RecordingAnchors,
                     Chord = index == chordIndex ? chord : row.Chord,
                     StartsPrintedLine = row.StartsPrintedLine,
                     BorrowedFrom = events.Count == 0 && row.BorrowedFrom is TranscriptionRow source
@@ -406,6 +381,7 @@ public partial class TranscriptionWindow : Window
             RecordingSa = _recordingSa,
             HasRecordingStems = _hasRecordingStems,
             RecordingTempo = _workspace.RecordingPath is null ? null : _tempo,
+            RecordingEndSeconds = _recordingEndSeconds,
             Passes = _passes.Select(pass =>
             {
                 int start = _rows.IndexOf(pass.First);
@@ -432,6 +408,7 @@ public partial class TranscriptionWindow : Window
             SourcePage = SourcePages.SelectedIndex + 1,
             Section = neighbor?.Section ?? string.Empty,
             RecordingBpm = neighbor?.RecordingBpm,
+            RecordingTiming = neighbor?.RecordingTiming,
             StartsPrintedLine = index < _rows.Count ? neighbor?.StartsPrintedLine : null,
             StartBeat = neighbor is null ? 1 : index < _rows.Count ? neighbor.StartBeat : null
         };
@@ -472,6 +449,11 @@ public partial class TranscriptionWindow : Window
             StatusText.Text = "This maatra marks the start or end of a repeat pass. Its notes can still be edited.";
             return;
         }
+        if (removed.RecordingAnchors is { Count: > 0 })
+        {
+            StatusText.Text = "Clear this maatra’s timing anchors before removing it.";
+            return;
+        }
         _rows.RemoveAt(index);
 
         if (removed.StartsPrintedLine == true && index < _rows.Count
@@ -484,6 +466,8 @@ public partial class TranscriptionWindow : Window
             && string.Equals(removed.Section, _rows[index].Section, StringComparison.OrdinalIgnoreCase))
         {
             _rows[index].StartBeat = removed.StartBeat;
+            _rows[index].RecordingTiming = removed.RecordingTiming;
+            _rows[index].RecordingBpm = removed.RecordingBpm;
         }
 
         MaatraGrid.Items.Refresh();
@@ -541,13 +525,18 @@ public partial class TranscriptionWindow : Window
         int cycleLength = (TaalBox.SelectedItem as Taal)?.MaatraCount ?? 0;
         int beat = 0;
         string? section = null;
+        RecordingTimingKind? kind = null;
 
         foreach (TranscriptionRow row in _rows)
         {
             string name = row.Section.Trim();
             if (row.StartBeat.HasValue || !string.Equals(name, section, StringComparison.OrdinalIgnoreCase))
+            {
                 beat = row.StartBeat.GetValueOrDefault();
+                kind = row.RecordingTiming;
+            }
 
+            row.RecordingTiming = kind;
             row.Beat = beat >= 1 && beat <= cycleLength ? beat.ToString() : string.Empty;
             beat = beat >= 1 && beat <= cycleLength ? (beat % cycleLength) + 1 : 0;
             section = name;
@@ -562,6 +551,7 @@ public partial class TranscriptionWindow : Window
         if (_canEdit && !_busy)
         {
             _playbackCancellation?.Cancel();
+            InvalidateRecordingTiming();
             _dirty = true;
             UpdateActions();
         }
@@ -571,6 +561,7 @@ public partial class TranscriptionWindow : Window
     {
         PlayButton.IsEnabled = _playbackCancellation is not null || (_canEdit && !_busy && _rows.Count > 0);
         EditorPanel.IsEnabled = _canEdit && !_busy;
+        RecordingPanel.IsEnabled = PlayButton.IsEnabled;
         GenerateDraftButton.IsEnabled = _recognitionCancellation is not null || (_canEdit && !_busy && _playbackCancellation is null);
         GenerateDraftButton.Content = _recognitionCancellation is not null ? "_Cancel draft"
             : _rows.Count > 0 ? "_Regenerate draft" : "_Generate draft";

@@ -18,7 +18,6 @@ public partial class TranscriptionWindow
     private int _tempo = 90;
     private bool _loop;
     private bool _smoothChords;
-    private bool _demoOriginalPlaying;
 
     private MidiExportWindow? ChooseMidiSettings(CompositionScore score, bool playback)
     {
@@ -28,7 +27,7 @@ public partial class TranscriptionWindow
             return null;
 
         if (score.RecordingSa.HasValue && _tempo != options.Tempo)
-            _dirty = true;
+            MarkEdited();
         _lastPassage = options.Passage;
         _sa = options.Sa;
         _tempo = options.Tempo;
@@ -40,16 +39,6 @@ public partial class TranscriptionWindow
         return options;
     }
 
-    private void StopDemoOriginal()
-    {
-        if (!_demoOriginalPlaying)
-            return;
-
-        _demoOriginalPlaying = false;
-        SourceAudio.Stop();
-        PlayButton.Content = "▶  _Play";
-    }
-
     private async void Play_Click(object sender, RoutedEventArgs e)
     {
         if (_playbackCancellation is not null)
@@ -57,26 +46,14 @@ public partial class TranscriptionWindow
             _playbackCancellation.Cancel();
             return;
         }
-        if (_demoOriginalPlaying)
+        if (_workspace.RecordingPath is not null)
         {
-            StopDemoOriginal();
+            ToggleRecordingPlayback();
             return;
         }
         if (_busy || !_canEdit || !CommitGrid())
             return;
 
-        bool demoTransport = _studioDemo && _workspace.RecordingPath is not null;
-        if (demoTransport && DemoTransport.SelectedIndex == 1)
-        {
-            _demoOriginalPlaying = true;
-            PlayButton.Content = "■  _Stop";
-            SourceAudio.Stop();
-            SourceAudio.Play();
-            StatusText.Text = "Playing the synthesized source.";
-            return;
-        }
-
-        bool together = demoTransport && DemoTransport.SelectedIndex == 2;
         try
         {
             CompositionScore score = BuildScore();
@@ -89,8 +66,6 @@ public partial class TranscriptionWindow
             if (MidiOut.NumberOfDevices == 0)
                 throw new InvalidOperationException("Windows has no MIDI output device available.");
 
-            if (_workspace.RecordingPath is not null)
-                SourceAudio.Pause();
             using MidiOut output = new(-1); // MIDI_MAPPER selects the default Windows output.
             using CancellationTokenSource cancellation = new();
             _playbackCancellation = cancellation;
@@ -106,13 +81,6 @@ public partial class TranscriptionWindow
                 UpdateActions();
                 do
                 {
-                    if (together)
-                    {
-                        SourceAudio.Stop();
-                        // Demo source audio is rendered on the fixture's 90-maatra clock.
-                        SourceAudio.Position = TimeSpan.FromSeconds(options.Passage.StartMaatra * 2d / 3);
-                        SourceAudio.Play();
-                    }
                     await _audition.PlayAsync(midi, cancellation.Token, tick =>
                         HighlightPlayingSwara(starts.TryGetValue(tick, out var position) ? position : null), starts.ContainsKey);
                     if (_loop)
@@ -127,8 +95,6 @@ public partial class TranscriptionWindow
             }
             finally
             {
-                if (together)
-                    SourceAudio.Stop();
                 HighlightPlayingSwara(null);
                 _audition = null;
                 _playbackCancellation = null;
@@ -162,20 +128,23 @@ public partial class TranscriptionWindow
         catch (NAudio.MmException)
         {
             _playbackCancellation?.Cancel();
+            StopRecording();
         }
     }
 
     private void ApplyTrackVolumes()
     {
-        _audition?.SetAudible(1, MelodyBox.IsChecked == true);
-        _audition?.SetAudible(10, ThekaBox.IsChecked == true);
-        _audition?.SetAudible(2, ChordsBox.IsChecked == true);
-        _audition?.SetAudible(3, BassBox.IsChecked == true);
+        MidiAudition? audition = _audition ?? _recordingAudition;
+        audition?.SetAudible(1, MelodyBox.IsChecked == true);
+        audition?.SetAudible(10, ThekaBox.IsChecked == true);
+        audition?.SetAudible(2, ChordsBox.IsChecked == true);
+        audition?.SetAudible(3, BassBox.IsChecked == true);
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _playbackCancellation?.Cancel();
+        RunRecordingAction(StopRecording);
         base.OnClosed(e);
     }
 }

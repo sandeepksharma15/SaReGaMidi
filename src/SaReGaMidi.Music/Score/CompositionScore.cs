@@ -15,6 +15,9 @@ public sealed record CompositionScore(string Title, string TaalName, IReadOnlyLi
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasRecordingStems { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RecordingEndSeconds { get; init; }
+
     public IReadOnlyList<ScorePass> Passes { get; init; } = [];
 }
 
@@ -26,6 +29,9 @@ public sealed record ScoreSection(string Name, int StartBeat, IReadOnlyList<Scor
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RecordingBpm { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RecordingTimingKind? RecordingTiming { get; init; }
 }
 
 /// <summary>A maatra and its separate lyric row. A source page is a one-based reference into the workspace manifest.</summary>
@@ -35,6 +41,9 @@ public sealed record ScoreMaatra(int SourcePage, IReadOnlyList<SwaraEvent> Swara
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RecordingStemNote>? StemNotes { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RecordingAnchor>? RecordingAnchors { get; init; }
 
     public bool ShowGrouping { get; init; }
 
@@ -100,6 +109,16 @@ public enum RecordingStem
     Other,
     Vocals
 }
+
+public enum RecordingTimingKind
+{
+    Uncertain,
+    Metered,
+    Free
+}
+
+/// <summary>Source seconds at a fractional offset within a written maatra.</summary>
+public readonly record struct RecordingAnchor(double Offset, double Seconds);
 
 /// <summary>A MIDI note from a separated stem, anchored to the maatra containing its onset.</summary>
 public readonly record struct RecordingStemNote(RecordingStem Stem, int Note, int Velocity, int Offset, int Length)

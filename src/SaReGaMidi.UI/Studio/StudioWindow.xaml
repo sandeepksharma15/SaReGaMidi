@@ -195,13 +195,13 @@
                             </Grid>
                             <ListBox x:Name="ActualRegions" Visibility="Collapsed" AutomationProperties.Name="Detected tempo regions" MaxHeight="210" />
                             <WrapPanel x:Name="DemoTempoControls">
-                                <Label Content="0:00–0:02 · opening" Target="{Binding ElementName=OpeningBox}" />
+                                <Label Content="Opening timing" Target="{Binding ElementName=OpeningBox}" />
                                 <ComboBox x:Name="OpeningBox" SelectedIndex="0" MinWidth="100" Margin="0,0,10,4">
                                     <ComboBoxItem Content="Free time" /><ComboBoxItem Content="Uncertain" />
                                 </ComboBox>
-                                <Label Content="0:02–0:06 · _BPM" Target="{Binding ElementName=FirstTempoBox}" />
+                                <Label Content="First phrase _BPM" Target="{Binding ElementName=FirstTempoBox}" />
                                 <TextBox x:Name="FirstTempoBox" Text="84" Width="52" Margin="0,0,10,4" />
-                                <Label Content="0:06–0:11 · B_PM" Target="{Binding ElementName=SecondTempoBox}" />
+                                <Label Content="Second phrase B_PM" Target="{Binding ElementName=SecondTempoBox}" />
                                 <TextBox x:Name="SecondTempoBox" Text="96" Width="52" Margin="0,0,0,4" />
                             </WrapPanel>
                         </StackPanel>
