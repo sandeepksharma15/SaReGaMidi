@@ -27,8 +27,12 @@ internal static class OfflinePackageVerification
         try
         {
             using ProbeFiles files = new();
-            StudioPage page = StudioFixtures.CreatePage(files.Folder, 1);
             Stopwatch step = Stopwatch.StartNew();
+            VerifyStudioHome(files.Folder);
+            checks.Add(new Check("Studio home layout in dark mode", step.Elapsed.TotalSeconds));
+
+            step.Restart();
+            StudioPage page = StudioFixtures.CreatePage(files.Folder, 1);
             OcrReading[] recognized = TesseractOcr.ReadInProcess(page.Preview, [new Int32Rect(32, 27, 550, 78)],
                 CancellationToken.None);
             Require(recognized.Any(item => item.Text.Any(letter => letter is >= '\u0900' and <= '\u097F')),
@@ -96,6 +100,32 @@ internal static class OfflinePackageVerification
         };
         File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return failure is null ? 0 : 1;
+    }
+
+    private static void VerifyStudioHome(string workFolder)
+    {
+        StudioWindow studio = new(workFolder);
+        try
+        {
+            FrameworkElement layout = (FrameworkElement)studio.Content;
+            foreach (Size workArea in new[] { new Size(1680, 900), new Size(1360, 740) })
+            {
+                layout.Measure(workArea);
+                layout.Arrange(new Rect(workArea));
+                Point browse = studio.BrowseWorkspaceButton.TranslatePoint(new Point(), layout);
+                Point resume = studio.ResumeButton.TranslatePoint(new Point(), layout);
+                Point delete = studio.DeleteWorkspaceButton.TranslatePoint(new Point(), layout);
+                Require(browse.Y == resume.Y && resume.Y == delete.Y && browse.X < resume.X && resume.X < delete.X,
+                    "The workspace actions do not fit on one row.");
+            }
+            Require(studio.StatusText.Foreground is SolidColorBrush { Color.R: >= 224 }
+                && studio.AppVersion.Text == App.VersionLabel && studio.ModeLabel.Visibility == Visibility.Collapsed,
+                "The dark-mode status, version, or workspace header is incorrect.");
+        }
+        finally
+        {
+            studio.Close();
+        }
     }
 
     private static async Task<CompositionScore> LoadScoreAsync(CompositionWorkspace workspace)

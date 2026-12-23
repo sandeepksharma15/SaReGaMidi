@@ -23,14 +23,22 @@ internal sealed class StudioFlow
     internal bool HasSource { get; private set; }
     internal bool ScoreReady { get; private set; }
 
+    internal void Reset()
+    {
+        Screen = StudioScreen.Workspace;
+        Source = StudioSource.Scan;
+        Job = StudioJobState.Idle;
+        CompletedStages = 0;
+        HasSource = false;
+        ScoreReady = false;
+    }
+
     internal void Start(StudioSource source)
     {
+        Reset();
         Source = source;
         HasSource = true;
         Screen = source == StudioSource.Scan ? StudioScreen.ScanIntake : StudioScreen.TrackIntake;
-        Job = StudioJobState.Idle;
-        CompletedStages = 0;
-        ScoreReady = false;
     }
 
     internal void ChangeTrackSource(StudioSource source)
@@ -100,10 +108,8 @@ internal sealed class StudioFlow
 
     internal void ResumeScore(StudioSource source)
     {
-        Job = StudioJobState.Idle;
-        CompletedStages = 0;
+        Reset();
         OpenScore(source);
-        HasSource = false;
     }
 
     internal void OpenScore(StudioSource source)

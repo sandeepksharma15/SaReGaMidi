@@ -7,8 +7,11 @@ public partial class AboutWindow : Window
     public AboutWindow()
     {
         InitializeComponent();
-        VersionText.Text = $"Version {typeof(AboutWindow).Assembly.GetName().Version?.ToString(3)}";
+        VersionText.Text = App.VersionLabel;
     }
+
+    private void OpenDemo_Click(object sender, RoutedEventArgs e)
+        => DialogResult = true;
 
     private void Close_Click(object sender, RoutedEventArgs e)
         => Close();

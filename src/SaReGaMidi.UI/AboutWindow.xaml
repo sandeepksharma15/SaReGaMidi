@@ -10,9 +10,12 @@
             <TextBlock Text="SaReGaMidi" Style="{StaticResource Heading}" />
             <TextBlock x:Name="VersionText" Style="{StaticResource MutedText}" Margin="0,4,0,12" />
             <TextBlock Style="{StaticResource MutedText}"
-                       Text="A Windows workspace for bringing printed Bhatkhande notation into a DAW as separate melody and theka MIDI tracks." />
-            <Button x:Name="CloseButton" Content="_Close" Style="{StaticResource ActionButton}" HorizontalAlignment="Right"
-                    IsCancel="True" IsDefault="True" Click="Close_Click" Margin="0,18,0,0" />
+                       Text="Turn recordings and scanned notation into editable scores, PDFs, and MIDI tracks. Processing runs offline." />
+            <DockPanel LastChildFill="False" Margin="0,18,0,0">
+                <Button Content="Open Studio _demo" Style="{StaticResource ActionButton}" Click="OpenDemo_Click" />
+                <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="_Close" Style="{StaticResource ActionButton}"
+                        IsCancel="True" IsDefault="True" Click="Close_Click" />
+            </DockPanel>
         </StackPanel>
     </Border>
 </Window>

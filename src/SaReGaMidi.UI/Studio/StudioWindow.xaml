@@ -15,17 +15,69 @@
             <Setter Property="FontSize" Value="17" />
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
-        <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+        <Style x:Key="StudioButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorOutlineBrush}" />
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Surface" SnapsToDevicePixels="True">
+                            <Border CornerRadius="8" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" />
+                            <Border x:Name="Interaction" CornerRadius="8" Background="{TemplateBinding Foreground}" Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Border x:Name="FocusOutline" CornerRadius="6" Margin="3" BorderThickness="1"
+                                    BorderBrush="{TemplateBinding Foreground}" Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Interaction" Property="Opacity" Value="0.08" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Interaction" Property="Opacity" Value="0.16" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="FocusOutline" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="StudioPrimaryButton" TargetType="Button" BasedOn="{StaticResource StudioButton}">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        </Style>
+        <Style x:Key="DeleteWorkspaceStyle" TargetType="Button" BasedOn="{StaticResource StudioButton}">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource StudioButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Left" Width="168" Background="{DynamicResource CardBrush}"
+        <Border DockPanel.Dock="Left" Width="188" Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="14">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                    <TextBlock Text="SaReGaMidi" FontSize="20" FontWeight="SemiBold" Margin="4,5,0,24" />
+                    <TextBlock Text="SaReGaMidi" FontSize="20" FontWeight="SemiBold" Margin="4,5,0,1" />
+                    <TextBlock x:Name="AppVersion" Style="{StaticResource MutedText}" FontSize="10" Margin="4,0,0,22" />
                     <Button x:Name="WorkspaceNav" Content="_Workspace" Style="{StaticResource NavButton}" Click="Workspace_Click" />
                     <Button x:Name="SourceNav" Content="_Source" Style="{StaticResource NavButton}" Click="Source_Click" />
                     <Button x:Name="AnalysisNav" Content="A_nalysis" Style="{StaticResource NavButton}" Click="Analysis_Click" />
@@ -35,22 +87,22 @@
                     <StackPanel x:Name="LiveAppActions" Visibility="Collapsed">
                         <Button Content="_Settings" Style="{StaticResource NavButton}" Click="Settings_Click" />
                         <Button Content="A_bout" Style="{StaticResource NavButton}" Click="About_Click" />
-                        <Button Content="Studio _demo" Style="{StaticResource NavButton}" Click="StudioDemo_Click" />
                     </StackPanel>
-                    <Button x:Name="ExitStudioButton" Content="_Exit demo" Style="{StaticResource ActionButton}" Click="Exit_Click" />
+                    <Button x:Name="ExitStudioButton" Content="_Exit demo" Style="{StaticResource NavButton}" Click="Exit_Click" />
                 </StackPanel>
             </ScrollViewer>
         </Border>
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                 Padding="22,12">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" x:Name="ModeLabel" Text="Offline demo" Style="{StaticResource MutedText}" />
+                <TextBlock DockPanel.Dock="Right" x:Name="ModeLabel" Text="Demo data" Style="{StaticResource MutedText}" />
                 <TextBlock x:Name="Breadcrumb" Text="Studio / Workspace" />
             </DockPanel>
         </Border>
         <StatusBar DockPanel.Dock="Bottom" Style="{StaticResource WorkspaceStatusBar}">
             <StatusBarItem>
-                <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+                <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"
+                           Foreground="{DynamicResource InkBrush}" FontSize="13" />
             </StatusBarItem>
         </StatusBar>
         <ScrollViewer x:Name="StudioScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -68,7 +120,7 @@
                                 </Border>
                                 <TextBlock Text="Scanned notation" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
                                 <Button x:Name="StartScanButton" Content="Import _pages" Click="StartScan_Click"
-                                        Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+                                        Style="{StaticResource StudioPrimaryButton}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14">
@@ -78,14 +130,14 @@
                                 </Viewbox>
                                 <TextBlock Text="Recorded track" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
                                 <Button Content="Import _recording" Click="StartTrack_Click"
-                                        Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+                                        Style="{StaticResource StudioPrimaryButton}" HorizontalAlignment="Left" />
                             </StackPanel>
                         </Border>
                     </Grid>
                     <Border Style="{StaticResource Card}" Padding="14" Margin="0,14,0,0">
                         <StackPanel>
                             <TextBlock x:Name="RecentHeading" Text="Recent demo workspaces" Style="{StaticResource PanelHeading}" />
-                            <ListBox x:Name="RecentList" MaxHeight="190" MinHeight="0"
+                            <ListBox x:Name="RecentList" MaxHeight="252" MinHeight="0" Style="{StaticResource PageListStyle}"
                                      SelectionChanged="Recent_Changed" AutomationProperties.Name="Recent workspaces"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemTemplate>
@@ -97,10 +149,17 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <Button x:Name="BrowseWorkspaceButton" Content="_Browse for workspace" Visibility="Collapsed"
-                                    Style="{StaticResource ActionButton}" Click="BrowseWorkspace_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
-                            <Button x:Name="ResumeButton" Content="R_esume score" Click="Resume_Click" IsEnabled="False"
-                                    Style="{StaticResource ActionButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="NoRecentWorkspaces" Text="No saved workspaces yet." Style="{StaticResource MutedText}"
+                                       Margin="0,4,0,4" Visibility="Collapsed" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="BrowseWorkspaceButton" Content="_Browse for workspace" Visibility="Collapsed"
+                                        Style="{StaticResource StudioButton}" Click="BrowseWorkspace_Click" Margin="0,0,8,4" />
+                                <Button x:Name="ResumeButton" Content="R_esume score" Click="Resume_Click" IsEnabled="False"
+                                        Style="{StaticResource StudioButton}" Margin="0,0,8,4" />
+                                <Button x:Name="DeleteWorkspaceButton" Content="_Delete" Click="DeleteWorkspace_Click" IsEnabled="False"
+                                        AutomationProperties.Name="Delete selected workspace" Visibility="Collapsed"
+                                        Style="{StaticResource DeleteWorkspaceStyle}" Margin="0,0,0,4" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>

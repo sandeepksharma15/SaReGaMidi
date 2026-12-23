@@ -54,6 +54,7 @@ public partial class StudioWindow : Window
     {
         _demo = demo;
         InitializeComponent();
+        AppVersion.Text = App.VersionLabel;
         _workFolder = demo ? StudioFixtures.WorkFolder(workFolder) : workFolder;
         PagesList.ItemsSource = _pages;
         StageList.ItemsSource = _stageLabels;
@@ -339,15 +340,18 @@ public partial class StudioWindow : Window
         {
             RecentList.ItemsSource = CompositionWorkspace.ListSaved(_workFolder);
             RecentList.SelectedIndex = RecentList.Items.Count == 0 ? -1 : 0;
+            NoRecentWorkspaces.Visibility = RecentList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception error) when (IsWorkspaceError(error))
         {
+            RecentList.ItemsSource = null;
+            NoRecentWorkspaces.Visibility = Visibility.Collapsed;
             StatusText.Text = $"Could not list saved scores. {error.Message}";
         }
     }
 
     private void Recent_Changed(object sender, SelectionChangedEventArgs e)
-        => ResumeButton.IsEnabled = RecentList.SelectedItem is WorkspaceListing;
+        => ResumeButton.IsEnabled = DeleteWorkspaceButton.IsEnabled = RecentList.SelectedItem is WorkspaceListing;
 
     private async void Resume_Click(object sender, RoutedEventArgs e)
     {
@@ -519,9 +523,15 @@ public partial class StudioWindow : Window
         })
         {
             if (current)
+            {
                 button.SetResourceReference(BackgroundProperty, "SelectionBrush");
+                button.SetResourceReference(BorderBrushProperty, "AccentBrush");
+            }
             else
+            {
                 button.ClearValue(BackgroundProperty);
+                button.ClearValue(BorderBrushProperty);
+            }
         }
 
         switch (_flow.Screen)

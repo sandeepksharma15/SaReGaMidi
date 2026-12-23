@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -8,6 +9,10 @@ namespace SaReGaMidi.UI;
 
 public partial class App : Application
 {
+    internal static string VersionLabel { get; } = "Version " +
+        (typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+            ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "unknown");
+
     internal WorkspaceSettings Settings { get; private set; } = WorkspaceSettings.Default;
 
     internal string? StartupMessage { get; private set; }
@@ -17,7 +22,7 @@ public partial class App : Application
         if (e.Args is ["--verify-offline", string report] && Path.IsPathFullyQualified(report))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            ApplyTheme(AppTheme.Light);
+            ApplyTheme(AppTheme.Dark);
             base.OnStartup(e);
             try
             {
@@ -52,7 +57,7 @@ public partial class App : Application
         ApplyTheme(settings.Theme);
     }
 
-    internal void RememberWorkspace(string folderPath)
+    internal void RememberWorkspace(string? folderPath)
     {
         if (string.Equals(Settings.PreviousWorkspace, folderPath, StringComparison.OrdinalIgnoreCase))
             return;
@@ -79,6 +84,7 @@ public partial class App : Application
         Resources["SelectionBrush"] = CreateBrush(dark ? "#304B49" : "#D9EEEA");
         Resources["AccentBrush"] = CreateBrush(dark ? "#8BD9CC" : "#08665D");
         Resources["OnAccentBrush"] = CreateBrush(dark ? "#122D29" : "#FFFFFF");
+        Resources["DangerBrush"] = CreateBrush(dark ? "#FFB4AB" : "#9E292B");
     }
 
     private static SolidColorBrush CreateBrush(string hex)

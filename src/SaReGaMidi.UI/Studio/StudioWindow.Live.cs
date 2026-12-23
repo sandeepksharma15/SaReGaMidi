@@ -31,12 +31,15 @@ public partial class StudioWindow
     private void ConfigureLiveStudio()
     {
         Title = "SaReGaMidi · Composition studio";
-        ModeLabel.Text = "Offline workspace";
+        Width = Math.Min(1680, SystemParameters.WorkArea.Width * 0.94);
+        Height = Math.Min(940, SystemParameters.WorkArea.Height * 0.94);
+        ModeLabel.Visibility = Visibility.Collapsed;
         HomeDescription.Text = "Choose a recording or ordered scans for your composition.";
         RecentHeading.Text = "Recent workspaces";
         ExitStudioButton.Visibility = Visibility.Collapsed;
         LiveAppActions.Visibility = Visibility.Visible;
-        BrowseWorkspaceButton.Visibility = LiveScanOptions.Visibility = ChooseTrackButton.Visibility = Visibility.Visible;
+        BrowseWorkspaceButton.Visibility = DeleteWorkspaceButton.Visibility = Visibility.Visible;
+        LiveScanOptions.Visibility = ChooseTrackButton.Visibility = Visibility.Visible;
         ScanDescription.Text = "Arrange the pages and choose a taal before generating a local OCR draft.";
         ScanTaalBox.ItemsSource = TaalCatalog.All.Where(taal =>
             taal.Vibhaags.Select(division => division.Theka.Count).Distinct().Count() == 1).ToArray();

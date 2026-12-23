@@ -32,7 +32,7 @@ GitHub main at `c316e78`. The implementation already has two entry paths. The ea
 
 ## P0.1 implementation and verification
 
-Open **Studio demo** from the desktop toolbar to run the two fixture routes. It saves demo scores separately from normal workspaces. The portable checks cover page order, processing pause and retry, solo bypass, chosen Sa, tempo changes, and MIDI tracks for both routes. The supplied MP3s and scans are regression inputs for decoding and OCR. The score and source audition in Together use fixture timing.
+Choose **About**, then **Open Studio demo** to run the two fixture routes. It saves demo scores separately from normal workspaces. The portable checks cover page order, processing pause and retry, solo bypass, chosen Sa, tempo changes, and MIDI tracks for both routes. The supplied MP3s and scans are regression inputs for decoding and OCR. The score and source audition in Together use fixture timing.
 
 Use the review script in [the workflow design](../design/WORKFLOW.md) on Windows to check keyboard navigation, restart and resume, both themes, and display scaling before signing off the UI exit check. P0.2 connects the real processing engines to the studio screens.
 

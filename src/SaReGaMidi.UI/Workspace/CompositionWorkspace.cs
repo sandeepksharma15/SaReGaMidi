@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -18,7 +19,6 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         Func<string, CancellationToken, CompositionScore> analyze, CancellationToken cancellationToken)
     {
         string id = Guid.NewGuid().ToString("N");
-        string destination = Path.Combine(workFolder, $"Composition-{DateTime.Now:yyyyMMdd-HHmmss}-{id[..8]}");
         string staging = Path.Combine(workFolder, $".import-{id}");
         string name = Path.GetFileName(recording);
         string storedName = "recording" + Path.GetExtension(name);
@@ -40,8 +40,7 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
                 await JsonSerializer.SerializeAsync(manifest, new Manifest(2, [], new Recording(relativePath, name)),
                     cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            cancellationToken.ThrowIfCancellationRequested();
-            Directory.Move(staging, destination);
+            string destination = CommitImport(workFolder, staging, cancellationToken);
             return new CompositionWorkspace(destination, [])
             {
                 RecordingPath = Path.Combine(destination, "source", storedName),
@@ -61,7 +60,6 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         Directory.CreateDirectory(workFolder);
 
         string importId = Guid.NewGuid().ToString("N");
-        string workspacePath = Path.Combine(workFolder, $"Composition-{DateTime.Now:yyyyMMdd-HHmmss}-{importId[..8]}");
         string stagingPath = Path.Combine(workFolder, $".import-{importId}");
 
         try
@@ -70,7 +68,6 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
             Directory.CreateDirectory(sourcePath);
             Directory.CreateDirectory(Path.Combine(stagingPath, "artifacts"));
 
-            List<SourcePage> importedPages = new(pages.Count);
             List<ManifestPage> manifestPages = new(pages.Count);
             List<SourcePage> stagedPages = new(pages.Count);
 
@@ -89,7 +86,6 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
                     await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
                 }
 
-                importedPages.Add(page with { FilePath = Path.Combine(workspacePath, "source", storedName) });
                 manifestPages.Add(new ManifestPage(number, $"source/{storedName}", originalName));
                 stagedPages.Add(page with { FilePath = Path.Combine(sourcePath, storedName) });
             }
@@ -106,14 +102,42 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
                     new JsonSerializerOptions { WriteIndented = true }, cancellationToken).ConfigureAwait(false);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
-            Directory.Move(stagingPath, workspacePath);
-
-            return new CompositionWorkspace(workspacePath, importedPages.AsReadOnly());
+            string workspacePath = CommitImport(workFolder, stagingPath, cancellationToken);
+            SourcePage[] importedPages = stagedPages.Select(page =>
+                page with { FilePath = Path.Combine(workspacePath, "source", Path.GetFileName(page.FilePath)) }).ToArray();
+            return new CompositionWorkspace(workspacePath, Array.AsReadOnly(importedPages));
         }
         finally
         {
             RemoveStagingDirectory(stagingPath);
+        }
+    }
+
+    private static string CommitImport(string workFolder, string stagingPath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string prefix = "Srgm-" + DateTime.Now.ToString("yyMMdd", CultureInfo.InvariantCulture) + "-";
+        int serial = 0;
+        foreach (string entry in Directory.EnumerateFileSystemEntries(workFolder, prefix + "*"))
+        {
+            if (int.TryParse(Path.GetFileName(entry).AsSpan(prefix.Length), NumberStyles.None,
+                CultureInfo.InvariantCulture, out int existing))
+                serial = Math.Max(serial, existing);
+        }
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string destination = Path.Combine(workFolder, prefix + (++serial).ToString("D3", CultureInfo.InvariantCulture));
+            try
+            {
+                Directory.Move(stagingPath, destination);
+                return destination;
+            }
+            catch (IOException) when (Path.Exists(destination))
+            {
+                // Another import may have committed this number while this import was being prepared.
+            }
         }
     }
 
@@ -134,11 +158,40 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
 
     internal static CompositionWorkspace? Reopen(string workFolder, string? previousWorkspace)
     {
-        string? folderPath = previousWorkspace ?? FindLatestImport(workFolder);
-        if (folderPath is null)
-            return null;
+        if (previousWorkspace is not null && Directory.Exists(previousWorkspace))
+            return Open(previousWorkspace);
 
-        return Open(folderPath);
+        string? latest = ListSaved(workFolder).FirstOrDefault()?.Folder;
+        return latest is null ? null : Open(latest);
+    }
+
+    internal static bool IsSameFolder(string? first, string second)
+    {
+        return first is not null && Path.IsPathFullyQualified(first) && string.Equals(NormalizeFolder(first), NormalizeFolder(second),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    private static string NormalizeFolder(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    internal static void DeleteSaved(string workFolder, string folderPath)
+    {
+        if (!Path.IsPathFullyQualified(folderPath))
+            throw new InvalidDataException("The workspace path is invalid.");
+
+        string folder = NormalizeFolder(folderPath);
+        if (!IsSameFolder(Path.GetDirectoryName(folder), workFolder) || IsStagingFolder(folder))
+            throw new InvalidDataException("Select a saved workspace in the configured work folder.");
+
+        string manifestPath = Path.Combine(folder, "composition.json");
+        if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0
+            || (File.GetAttributes(manifestPath) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("A linked workspace or manifest cannot be deleted here.");
+
+        Manifest? manifest = ReadManifest(folder);
+        if (manifest is not { Version: 1, Pages.Count: > 0 } and not { Version: 2, Recording: not null })
+            throw new InvalidDataException("The folder does not contain a supported workspace manifest.");
+
+        Directory.Delete(folder, recursive: true);
     }
 
     internal static CompositionWorkspace Open(string folderPath)
@@ -146,8 +199,7 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         if (!Path.IsPathFullyQualified(folderPath))
             throw new InvalidDataException("The previous workspace path is invalid.");
 
-        using FileStream manifestFile = File.OpenRead(Path.Combine(folderPath, "composition.json"));
-        Manifest? manifest = JsonSerializer.Deserialize<Manifest>(manifestFile);
+        Manifest? manifest = ReadManifest(folderPath);
         if (manifest is { Version: 2, Recording: { } recording })
         {
             if (string.IsNullOrWhiteSpace(recording.Name) || Path.GetFileName(recording.Name) != recording.Name
@@ -187,17 +239,13 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         return new CompositionWorkspace(folderPath, pages.AsReadOnly());
     }
 
-    private static string? FindLatestImport(string workFolder)
+    private static Manifest? ReadManifest(string folder)
     {
-        if (!Directory.Exists(workFolder))
-            return null;
-
-        return Directory.EnumerateDirectories(workFolder, "Composition-*")
-            .Where(folder => File.Exists(Path.Combine(folder, "composition.json")))
-            .OrderByDescending(Directory.GetCreationTimeUtc)
-            .ThenByDescending(Path.GetFileName, StringComparer.Ordinal)
-            .FirstOrDefault();
+        using FileStream file = File.OpenRead(Path.Combine(folder, "composition.json"));
+        return JsonSerializer.Deserialize<Manifest>(file);
     }
+
+    private static bool IsStagingFolder(string folder) => Path.GetFileName(folder).StartsWith(".import-", StringComparison.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<WorkspaceListing> ListSaved(string workFolder)
     {
@@ -207,12 +255,11 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
 
         foreach (string folder in Directory.EnumerateDirectories(workFolder))
         {
-            if (Path.GetFileName(folder).StartsWith(".import-", StringComparison.Ordinal))
+            if (IsStagingFolder(folder))
                 continue;
             try
             {
-                using FileStream file = File.OpenRead(Path.Combine(folder, "composition.json"));
-                Manifest? manifest = JsonSerializer.Deserialize<Manifest>(file);
+                Manifest? manifest = ReadManifest(folder);
                 string title = ScoreFile.ReadTitle(folder) ?? "Untitled composition";
                 if (manifest is { Version: 2, Recording: { } recording })
                 {
@@ -229,7 +276,8 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
                 // An incomplete or unavailable import cannot be selected.
             }
         }
-        return entries.OrderByDescending(entry => Path.GetFileName(entry.Folder), StringComparer.OrdinalIgnoreCase).ToArray();
+        return entries.OrderByDescending(entry => File.GetLastWriteTimeUtc(Path.Combine(entry.Folder, "composition.json")))
+            .ThenByDescending(entry => Path.GetFileName(entry.Folder), StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private sealed record Manifest(int Version, IReadOnlyList<ManifestPage> Pages,

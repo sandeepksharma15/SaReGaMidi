@@ -23,9 +23,11 @@ dotnet run --project src/SaReGaMidi.UI
 
 SaReGaMidi opens directly to the Studio. Use **Workspace** to import pages, import a recording, or resume a recent composition. The sidebar takes you between the current source, analysis, score, and generated files as each becomes available. **Settings** controls the work folder, theme, and whether the last real workspace reopens at launch.
 
+New imports use `Srgm-yymmdd-001`, `Srgm-yymmdd-002`, and so on in the configured work folder. Existing workspaces keep their names. To remove a workspace, select it in **Recent workspaces**, choose **Delete**, and confirm the folder. This permanently removes everything in that folder, including its imported copies and exports. Original files outside the workspace stay in place.
+
 ### Explore the Studio demo
 
-Choose **Studio demo** from the sidebar. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
+Choose **About**, then **Open Studio demo**. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
 
 - **Scans**: select a page, change its reading order or rotate it, then build the example OCR draft and open the shared score editor.
 - **Recording**: choose Mixed or Solo, start processing, and try Pause, Resume or Cancel and Retry. The mixed route unlocks the four stem auditions. Solo bypasses separation.
