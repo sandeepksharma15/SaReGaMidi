@@ -174,7 +174,7 @@ public partial class StudioWindow
                     LeadBox.SelectedItem = leads.First(option => option.Source == (draft.LeadEvidence?.Source ?? lead));
                     SetSuggestedReference(draft);
                     SplitDroneBox.IsChecked = true;
-                    StatusText.Text = "Draft ready for musical review.";
+                    StatusText.Text = "Melody drafted. Review a phrase or continue to musical review.";
                     break;
             }
         }
@@ -266,6 +266,7 @@ public partial class StudioWindow
             RecordingStep.Separation when mixed => "Play any combination of stems on a shared timeline. Use any waveform to seek and check your melody lead.",
             RecordingStep.Separation => "Solo and isolated recordings go directly to tempo and rhythm.",
             RecordingStep.Timing => "Listen to the recording, correct section tempi and mark the first sam or downbeat before transcribing.",
+            RecordingStep.Analysis when _liveDraft is not null => "Loop a phrase, compare its pitch contour with written swaras, and review ornaments.",
             RecordingStep.Analysis => "Draft Sa, melody and accompaniment on the confirmed timing map.",
             _ => "Check the proposed Sa, timing and section rhythm before building the score."
         };
@@ -291,6 +292,8 @@ public partial class StudioWindow
         WizardLeadBox.IsEnabled = !running;
         WizardTiming.Visibility = step == RecordingStep.Timing && _timingDraft is not null ? Visibility.Visible : Visibility.Collapsed;
         UpdateTimingControls();
+        WizardMelodyReview.Visibility = step == RecordingStep.Analysis && _liveDraft is not null ? Visibility.Visible : Visibility.Collapsed;
+        WizardSaSuggestion.Text = RecordingReview.Suggestion(_liveDraft?.LeadEvidence);
         ContinueWizardButton.IsEnabled = !running && _liveJob is not null && step <= _nextRecordingStep;
         ContinueWizardButton.Content = step < _nextRecordingStep ? $"_Go to {_liveStages[(int)_nextRecordingStep]} →"
             : _flow.Job == StudioJobState.Cancelled ? "_Retry this step →"
@@ -443,6 +446,7 @@ public partial class StudioWindow
         _liveJob?.Dispose();
         _liveJob = null;
         _liveDraft = null;
+        _melodyReviewed = false;
         _liveProgress = null;
         _nextRecordingStep = RecordingStep.Preparation;
         _livePaused = _liveFailed = false;

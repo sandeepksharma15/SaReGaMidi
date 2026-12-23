@@ -68,6 +68,46 @@ public partial class TranscriptionWindow
         }
     }
 
+    private void ReviewSavedMelody_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_canEdit || _workspace.RecordingPath is not string original || !CommitGrid())
+            return;
+
+        try
+        {
+            if (_recordingTimer.IsEnabled)
+                SetRecordingPosition(RecordingClock());
+            StopRecording();
+            _editorSaTone.Dispose();
+            CompositionScore score = BuildScore();
+            RecordingLead lead = score.LeadEvidence?.Source ?? RecordingLead.Original;
+            string path = RecordingAnalysisJob.ResolveLeadPath(original, lead);
+            RecordingTimingMap timing = RecordingTimingMap.Create(score, _sourceDuration);
+            double? focus = _recordingPosition > timing.StartSeconds ? _recordingPosition
+                : MaatraGrid.SelectedIndex > 0 ? timing.SourceSeconds(MaatraGrid.SelectedIndex) : null;
+            MelodyPhraseWindow dialog = new(score, path, SelectedPhrase(), focus, _sourceDuration) { Owner = this };
+            if (dialog.ShowDialog() != true || ReferenceEquals(dialog.ReviewedScore, score))
+                return;
+
+            IReadOnlyList<SwaraEvent>[] before = score.Sections.SelectMany(section => section.Maatras)
+                .Select(maatra => maatra.Swaras).ToArray();
+            IReadOnlyList<SwaraEvent>[] after = dialog.ReviewedScore.Sections.SelectMany(section => section.Maatras)
+                .Select(maatra => maatra.Swaras).ToArray();
+            for (int index = 0; index < after.Length; index++)
+            {
+                if (!ReferenceEquals(before[index], after[index]))
+                    _rows[index].Swaras = MaatraNotation.Format(after[index]);
+            }
+            MarkEdited();
+            UpdateBeats();
+            StatusText.Text = "Ornaments updated. Save the score to keep the changes.";
+        }
+        catch (Exception error) when (IsRecordingError(error))
+        {
+            StatusText.Text = $"Could not review the melody. {error.Message}";
+        }
+    }
+
     private async void ReplaceEditorLead_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || !_canEdit || _workspace.RecordingPath is not string original || !CommitGrid()

@@ -61,20 +61,26 @@ internal static class RecordingReview
         caption.Text = $"Lead pitch · {start / (double)rate:0.0}–{(start + count) / (double)rate:0.0} s"
             + $" · {WesternNoteNames.Format(low)} to {WesternNoteNames.Format(high)}";
 
+        DrawPitchTrace(canvas, samples, start, start + count, index =>
+            (index - start) * canvas.Width / Math.Max(1, count - 1), pitch => canvas.Height * (1 - (pitch - low) / range));
+    }
+
+    internal static void DrawPitchTrace(Canvas canvas, IReadOnlyList<float> samples, int start, int end,
+        Func<int, double> x, Func<float, double> y)
+    {
         StreamGeometry geometry = new();
         using (StreamGeometryContext drawing = geometry.Open())
         {
             bool gap = true;
-            for (int index = 0; index < count; index++)
+            for (int index = start; index < end; index++)
             {
-                float pitch = samples[start + index];
+                float pitch = samples[index];
                 if (pitch <= 0)
                 {
                     gap = true;
                     continue;
                 }
-                Point point = new(index * canvas.Width / Math.Max(1, count - 1),
-                    canvas.Height * (1 - (pitch - low) / range));
+                Point point = new(x(index), y(pitch));
                 if (gap)
                 {
                     drawing.BeginFigure(point, false, false);

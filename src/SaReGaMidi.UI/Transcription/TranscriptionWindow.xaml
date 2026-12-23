@@ -91,6 +91,8 @@
                             </WrapPanel>
                             <CheckBox x:Name="RecordingLoop" Content="Loop playback range" Margin="0,0,0,8"
                                       Checked="RecordingMode_Changed" Unchecked="RecordingMode_Changed" />
+                            <Button Content="Review melody phrase…" Click="ReviewSavedMelody_Click"
+                                    HorizontalAlignment="Left" Margin="0,0,0,8" />
                             <Label Content="Source volume" Target="{Binding ElementName=RecordingVolume}" />
                             <Slider x:Name="RecordingVolume" Maximum="1" Value="0.8" SmallChange="0.05"
                                     ValueChanged="RecordingVolume_Changed" AutomationProperties.Name="Source volume" />
@@ -249,6 +251,8 @@
                                             <ComboBox x:Name="EditorLeadBox" DisplayMemberPath="Label" MinWidth="150" Margin="0,0,6,6" />
                                             <Button Content="Replace melody from lead" Click="ReplaceEditorLead_Click" Margin="0,0,0,6" />
                                         </WrapPanel>
+                                        <Button Content="Review melody phrase…" Click="ReviewSavedMelody_Click"
+                                                HorizontalAlignment="Left" Margin="0,0,0,6" />
                                         <Button x:Name="AnalyzeSavedBass" Content="Analyze and save bass split" Visibility="Collapsed"
                                                 Click="AnalyzeSavedBass_Click" HorizontalAlignment="Left" Margin="0,0,0,6"
                                                 ToolTip="Uses the current recording Sa and the local bass stem." />

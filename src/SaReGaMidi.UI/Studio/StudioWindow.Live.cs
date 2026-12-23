@@ -22,6 +22,7 @@ public partial class StudioWindow
     private RecordingAnalysisJob? _liveJob;
     private RecordingInput? _trackInfo;
     private CompositionScore? _liveDraft;
+    private bool _melodyReviewed;
     private string? _trackPath;
 
     private void ConfigureLiveStudio()
@@ -431,10 +432,40 @@ public partial class StudioWindow
         await UpdateLiveReviewAsync(async () =>
         {
             _liveDraft = await _liveJob.SelectLeadAsync(_liveDraft, lead.Source, CancellationToken.None);
+            _melodyReviewed = false;
             SetSuggestedReference(_liveDraft);
             StatusText.Text = "Lead and pitch evidence updated on the existing timing map.";
         });
     }
+
+    private void ReviewLiveMelody_Click(object sender, RoutedEventArgs e)
+    {
+        if (_liveDraft is null || _liveJob is null || _liveCancellation is not null || _busy)
+            return;
+
+        try
+        {
+            StopAudition();
+            StopWizardPreviews();
+            MelodyPhraseWindow dialog = CreateLiveMelodyReview() ?? throw new InvalidOperationException("Analyze the melody first.");
+            dialog.Owner = this;
+            if (dialog.ShowDialog() == true && !ReferenceEquals(dialog.ReviewedScore, _liveDraft))
+            {
+                _liveDraft = dialog.ReviewedScore;
+                _melodyReviewed = true;
+                StatusText.Text = "Ornaments updated in the draft. They will be included when you build the score.";
+            }
+        }
+        catch (Exception error) when (IsLiveError(error) || error is NAudio.MmException)
+        {
+            StatusText.Text = $"Could not review the melody. {error.Message}";
+        }
+    }
+
+    internal MelodyPhraseWindow? CreateLiveMelodyReview() => _liveDraft is { } draft && _liveJob is { } job
+        ? new MelodyPhraseWindow(draft, job.LeadPath(draft.LeadEvidence?.Source ?? RecordingLead.Original),
+            createOutput: _createAuditionOutput)
+        : null;
 
     private async void ReviewDrone_Click(object sender, RoutedEventArgs e)
     {
@@ -485,6 +516,11 @@ public partial class StudioWindow
         if (_liveJob is null || _liveDraft is null || LeadBox.SelectedItem is not RecordingLeadOption lead
             || !TryReviewReference(out int sa, out double cents))
             return;
+        if (_melodyReviewed && _liveDraft.LeadEvidence?.Source != lead.Source)
+        {
+            StatusText.Text = "Choose the reviewed lead to keep its ornaments, or analyze the new lead before building.";
+            return;
+        }
         bool split = SplitDroneBox.IsChecked == true;
         await PrepareScoreAsync(async () =>
         {

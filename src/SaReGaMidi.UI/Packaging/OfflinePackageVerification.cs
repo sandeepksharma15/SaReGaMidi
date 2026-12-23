@@ -13,6 +13,8 @@ using System.Windows.Media;
 using NAudio.Midi;
 using NAudio.Wave;
 using PdfSharp.Pdf.IO;
+using SaReGaMidi.Music;
+using SaReGaMidi.Music.Rhythm;
 using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
@@ -60,6 +62,10 @@ internal static class OfflinePackageVerification
                 "Media Foundation did not decode the generated fixture.");
             string source = Path.Combine(files.Folder, "offline-probe.wav");
             RecordingAudio.WriteStem(source, audio[..length], CancellationToken.None);
+
+            VerifyMelodyPhrase(source);
+            checks.Add(new Check("Melody pitch contour, bounded phrase loop and ornament corrections", step.Elapsed.TotalSeconds));
+            step.Restart();
 
             using (RecordingAnalysisJob solo = new(source, Path.Combine(files.Folder, "solo-cache"), null))
             {
@@ -285,6 +291,11 @@ internal static class OfflinePackageVerification
             Require(studio.StageTitle.Text == "Sa & melody" && studio.StageProgress.Value == 3
                 && studio.ReviewPanel.Visibility == Visibility.Collapsed, "The melody ran before the timing was confirmed.");
             await studio.ContinueRecordingWizardAsync();
+            Require(studio.WizardMelodyReview.Visibility == Visibility.Visible && studio.ReviewWizardMelodyButton.IsEnabled,
+                "The Sa & melody stage did not offer phrase review before continuing.");
+            MelodyPhraseWindow? phrase = studio.CreateLiveMelodyReview();
+            Require(phrase is not null, "The draft and its selected lead were unavailable for phrase review.");
+            phrase?.Close();
             await studio.ContinueRecordingWizardAsync();
             await studio.ContinueRecordingWizardAsync();
             Require(studio.ReviewPanel.Visibility == Visibility.Visible
@@ -298,6 +309,60 @@ internal static class OfflinePackageVerification
         finally
         {
             studio.Close();
+        }
+    }
+
+    private static void VerifyMelodyPhrase(string source)
+    {
+        CompositionScore score = new("Review phrase", TaalCatalog.RecordingGrid.Name,
+        [
+            new ScoreSection("Melody", 1,
+            [
+                new ScoreMaatra(0, [new SwaraEvent(SwaraEventKind.Note, new SwaraPitch(Swara.Sa), new MaatraFraction(1, 1))], "", ""),
+                new ScoreMaatra(0, [new SwaraEvent(SwaraEventKind.Note, new SwaraPitch(Swara.Re), new MaatraFraction(1, 1))], "", "")
+            ])
+        ])
+        {
+            RecordingSa = 60,
+            RecordingTempo = 60,
+            RecordingEndSeconds = 2,
+            LeadEvidence = new RecordingLeadEvidence(RecordingLead.Original, 60, 0,
+                Enumerable.Range(0, 50).Select(frame => 60f + frame * .04f).ToArray())
+        };
+        VerificationOutput? output = null;
+        MelodyPhraseWindow window = new(score, source, createOutput: () => output = new());
+        try
+        {
+            window.FromBox.Text = .25.ToString();
+            window.ToBox.Text = 1.5.ToString();
+            Click(window.SetPhraseRangeButton);
+            Require(window.PhraseNotes.Items.Count == 2 && window.PitchPlot.Children
+                .OfType<System.Windows.Shapes.Path>().Any(shape => shape.Data.Bounds.Width > 0),
+                "The phrase reviewer did not draw the contour and list the written notes.");
+            window.PhraseNotes.SelectedIndex = 0;
+            window.MeendChoiceBox.SelectedIndex = 1;
+            window.KanChoiceBox.SelectedIndex = 1;
+            IReadOnlyList<ScoreMaatra> cells = window.ReviewedScore.Sections[0].Maatras;
+            Require(cells[0].Swaras[0].KanSwara.HasValue && cells[0].Swaras[0].MeendTargetId is Guid target
+                && cells[1].Swaras[0].AnchorId == target, "The phrase reviewer did not apply both edits to the score.");
+
+            Click(window.PlayPhraseButton);
+            VerificationOutput first = output ?? throw new InvalidDataException("The phrase output did not start.");
+            first.Read(DemucsSeparation.SampleRate / 10);
+            window.UpdateAudition();
+            Require(Math.Abs(window.PhraseSeek.Value - .35) < .015, "The contour playhead did not follow the audio device.");
+            first.Stop();
+            window.UpdateAudition();
+            Require(output != first && Math.Abs(window.PhraseSeek.Value - .25) < .015,
+                "Looping did not restart the reviewed phrase at its start.");
+            window.LoopPhraseBox.IsChecked = false;
+            output!.Stop();
+            window.UpdateAudition();
+            Require(Math.Abs(window.PhraseSeek.Value - 1.5) < .015, "Disabling looping did not stop at the phrase end.");
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

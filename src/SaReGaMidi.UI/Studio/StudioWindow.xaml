@@ -438,6 +438,11 @@
                                     <Label Content="Melody _lead" Target="{Binding ElementName=WizardLeadBox}" Padding="0,0,0,4" />
                                     <ComboBox x:Name="WizardLeadBox" Width="230" MaxWidth="230" HorizontalAlignment="Left" />
                                 </StackPanel>
+                                <StackPanel x:Name="WizardMelodyReview" Visibility="Collapsed">
+                                    <TextBlock x:Name="WizardSaSuggestion" Style="{StaticResource MutedText}" Margin="0,0,0,10" />
+                                    <Button x:Name="ReviewWizardMelodyButton" Content="Review melody _phrase…" Click="ReviewLiveMelody_Click"
+                                            HorizontalAlignment="Left" />
+                                </StackPanel>
                                 <WrapPanel x:Name="StemButtons">
                                     <Button Content="_Vocals" x:Name="VocalsAudition" Tag="vocals" Click="Audition_Click" Style="{StaticResource ActionButton}" />
                                     <Button Content="_Drums" x:Name="DrumsAudition" Tag="drums" Click="Audition_Click" Style="{StaticResource ActionButton}" />
@@ -513,6 +518,7 @@
                                     <WrapPanel>
                                         <Button Content="Audition lead" Click="AuditionLead_Click" Margin="0,0,6,6" />
                                         <Button Content="Analyze lead" Click="AnalyzeLead_Click" Margin="0,0,6,6" />
+                                        <Button Content="Review melody phrase…" Click="ReviewLiveMelody_Click" Margin="0,0,6,6" />
                                         <Button Content="Hear Sa" Click="HearReviewSa_Click" Margin="0,0,0,6" />
                                     </WrapPanel>
                                     <Label Content="Sa tuning (cents)" Target="{Binding ElementName=LiveSaCents}" />

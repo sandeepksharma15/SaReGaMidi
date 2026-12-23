@@ -1,0 +1,63 @@
+<Window x:Class="SaReGaMidi.UI.MelodyPhraseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Review melody phrase" Width="920" Height="670" MinWidth="680" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource WorkspaceWindow}">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <TextBlock x:Name="ReviewStatus" Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button Content="Cancel" IsCancel="True" Margin="0,0,8,0" />
+                <Button Content="_Apply to score" Style="{StaticResource PrimaryButton}" Click="Apply_Click" />
+            </StackPanel>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="Review melody phrase" Style="{StaticResource PanelHeading}" />
+                <TextBlock x:Name="LeadSummary" Style="{StaticResource MutedText}" Margin="0,4,0,8" />
+                <WrapPanel Margin="0,0,0,8">
+                    <Button x:Name="PreviousButton" Content="‹ _Previous" Click="Previous_Click" Margin="0,0,6,0" />
+                    <Button x:Name="NextButton" Content="_Next ›" Click="Next_Click" Margin="0,0,10,0" />
+                    <Label Content="_From (s)" Target="{Binding ElementName=FromBox}" VerticalAlignment="Center" />
+                    <TextBox x:Name="FromBox" Width="72" Margin="0,0,6,0" />
+                    <Label Content="_To (s)" Target="{Binding ElementName=ToBox}" VerticalAlignment="Center" />
+                    <TextBox x:Name="ToBox" Width="72" Margin="0,0,6,0" />
+                    <Button x:Name="SetPhraseRangeButton" Content="Set _range" Click="SetRange_Click" />
+                </WrapPanel>
+                <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        CornerRadius="6" ClipToBounds="True">
+                    <Viewbox Height="136" Stretch="Fill">
+                        <Canvas x:Name="PitchPlot" Width="750" Height="136" Background="Transparent"
+                                AutomationProperties.Name="Recording pitch and written swaras"
+                                MouseLeftButtonDown="PlotSeek_Click" />
+                    </Viewbox>
+                </Border>
+                <TextBlock x:Name="PlotCaption" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,5,0,6" />
+                <DockPanel Margin="0,0,0,10">
+                    <Button x:Name="PlayPhraseButton" Content="▶  P_lay phrase" Click="PlayPhrase_Click" MinWidth="112" Margin="0,0,10,0" />
+                    <CheckBox x:Name="LoopPhraseBox" Content="_Loop" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="CursorLabel" DockPanel.Dock="Right" Text="0.00 s" FontFamily="Consolas"
+                               VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <Slider x:Name="PhraseSeek" SmallChange="0.02" LargeChange="0.5" VerticalAlignment="Center"
+                            IsMoveToPointEnabled="True" AutomationProperties.Name="Phrase playhead in seconds"
+                            ValueChanged="PhraseSeek_Changed" Thumb.DragCompleted="PhraseDrag_Completed" />
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Label Content="_Written swara" Target="{Binding ElementName=PhraseNotes}" />
+                        <ListBox x:Name="PhraseNotes" DisplayMemberPath="Label" SelectionChanged="PhraseNote_Changed"
+                                 MinHeight="150" MaxHeight="225" AutomationProperties.Name="Written swaras in this phrase" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" x:Name="OrnamentControls">
+                        <ContentControl x:Name="SelectedSwaraGlyph" HorizontalAlignment="Left" Margin="0,0,0,4" />
+                        <Label Content="_Meend destination" Target="{Binding ElementName=MeendChoiceBox}" />
+                        <ComboBox x:Name="MeendChoiceBox" DisplayMemberPath="Label" SelectionChanged="MeendChoice_Changed" />
+                        <Label Content="_Kan swar" Target="{Binding ElementName=KanChoiceBox}" Margin="0,4,0,0" />
+                        <ComboBox x:Name="KanChoiceBox" DisplayMemberPath="Label" SelectionChanged="KanChoice_Changed" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

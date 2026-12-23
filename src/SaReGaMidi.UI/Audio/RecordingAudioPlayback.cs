@@ -8,14 +8,15 @@ internal sealed class RecordingAudioPlayback : IDisposable
 {
     private readonly MediaFoundationReader _reader;
     private readonly MediaFoundationResampler? _resampler;
-    private readonly WaveOut _output;
+    private readonly IWavePlayer _output;
     private readonly double _start;
 
-    internal RecordingAudioPlayback(string path, double start, double end, float volume, Action<Exception> failed)
+    internal RecordingAudioPlayback(string path, double start, double end, float volume, Action<Exception> failed,
+        Func<IWavePlayer>? createOutput = null)
     {
         MediaFoundationApi.Startup();
         _reader = new MediaFoundationReader(path);
-        _output = new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 };
+        _output = createOutput?.Invoke() ?? new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 };
         try
         {
             _reader.CurrentTime = TimeSpan.FromSeconds(start);
@@ -36,7 +37,7 @@ internal sealed class RecordingAudioPlayback : IDisposable
         }
     }
 
-    internal double Position => _start + _output.GetPosition() / (double)_output.OutputWaveFormat.AverageBytesPerSecond;
+    internal double Position => _start + ((IWavePosition)_output).GetPosition() / (double)_output.OutputWaveFormat.AverageBytesPerSecond;
     internal bool Playing => _output.PlaybackState == PlaybackState.Playing;
     internal void Play() => _output.Play();
     internal void SetVolume(float volume) => _output.Volume = volume;

@@ -98,16 +98,17 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     internal Task<CompositionScore> SelectLeadAsync(CompositionScore score, RecordingLead lead, CancellationToken token)
         => Task.Run(() =>
         {
-            string path = lead switch
-            {
-                RecordingLead.Vocals when IsMixed => ActiveStemPath(RecordingStem.Vocals),
-                RecordingLead.Other when IsMixed => ActiveStemPath(RecordingStem.Other),
-                RecordingLead.Original => AnalysisSource,
-                _ => throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead))
-            };
-            float[] audio = _decode(path, RecordingTranscription.SampleRate, 1, IsMixed ? 10 : 30, token);
+            float[] audio = _decode(LeadPath(lead), RecordingTranscription.SampleRate, 1, IsMixed ? 10 : 30, token);
             return RecordingTranscription.ReplaceLead(score, audio, lead, useSuggestedSa: true, cancellationToken: token);
         }, token);
+
+    internal string LeadPath(RecordingLead lead) => lead switch
+    {
+        RecordingLead.Vocals when IsMixed => ActiveStemPath(RecordingStem.Vocals),
+        RecordingLead.Other when IsMixed => ActiveStemPath(RecordingStem.Other),
+        RecordingLead.Original => AnalysisSource,
+        _ => throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead))
+    };
 
     internal static string ResolveLeadPath(string original, RecordingLead lead) => lead switch
     {
