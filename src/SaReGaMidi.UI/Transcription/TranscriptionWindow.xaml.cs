@@ -295,7 +295,7 @@ public partial class TranscriptionWindow : Window
         }
     }
 
-    private void DisplayScore(CompositionScore score, bool restoreReferenceLayout = true)
+    internal void DisplayScore(CompositionScore score, bool restoreReferenceLayout = true)
     {
         if (restoreReferenceLayout && RanjishHiSahiDraft.Matches(_workspace.Pages))
             score = RanjishHiSahiDraft.RestoreBorrowedPickup(

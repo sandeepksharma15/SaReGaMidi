@@ -1,6 +1,11 @@
 name: Windows offline qualification
 on:
   workflow_dispatch:
+    inputs:
+      real_fixtures:
+        description: Verify both full recordings and both notation sets
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -12,7 +17,7 @@ jobs:
   qualify:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -32,9 +37,12 @@ jobs:
             -PublishFolder "$env:RUNNER_TEMP/SaReGaMidi-publish"
       - name: Verify the extracted app with outbound traffic blocked
         shell: pwsh
+        env:
+          REAL_FIXTURES: ${{ inputs.real_fixtures }}
         run: |
+          $fixtures = if ($env:REAL_FIXTURES -eq 'true') { @{ FixtureDirectory = "$env:GITHUB_WORKSPACE/data" } } else { @{} }
           ./.github/scripts/Test-WindowsPackage.ps1 -Path "$env:RUNNER_TEMP/SaReGaMidi-win-x64.zip" `
-            -ChecksumFile "$env:RUNNER_TEMP/SHA256SUMS.txt" -RunOffline -Report "$env:RUNNER_TEMP/offline-verification.json"
+            -ChecksumFile "$env:RUNNER_TEMP/SHA256SUMS.txt" -RunOffline -Report "$env:RUNNER_TEMP/offline-verification.json" @fixtures
       - name: Upload the qualification report
         if: always()
         uses: actions/upload-artifact@v4

@@ -3,10 +3,12 @@ param(
     [string]$Path,
     [string]$ChecksumFile,
     [switch]$RunOffline,
-    [string]$Report
+    [string]$Report,
+    [string]$FixtureDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+if ($FixtureDirectory -and -not $RunOffline) { throw 'Use -RunOffline with -FixtureDirectory.' }
 $item = Get-Item -LiteralPath $Path
 if ($ChecksumFile) {
     if ($item.PSIsContainer) { throw 'An archive is required when checking its checksum.' }
@@ -94,6 +96,11 @@ Write-Host "Verified Windows x64 package: $($item.Name)"
 if (-not $RunOffline) { return }
 if (-not $IsWindows) { throw 'The installed-package smoke check needs Windows.' }
 if (-not $Report) { throw 'Supply a report path for the offline run.' }
+$fixturePath = if ($FixtureDirectory) {
+    $fixtureItem = Get-Item -LiteralPath $FixtureDirectory
+    if (-not $fixtureItem.PSIsContainer) { throw 'The fixture path must be a directory.' }
+    $fixtureItem.FullName
+}
 
 $reportPath = [System.IO.Path]::GetFullPath($Report)
 New-Item -ItemType Directory -Path ([System.IO.Path]::GetDirectoryName($reportPath)) -Force | Out-Null
@@ -131,12 +138,17 @@ try {
     $start.WorkingDirectory = $folder
     $start.ArgumentList.Add('--verify-offline')
     $start.ArgumentList.Add($reportPath)
+    if ($fixturePath) {
+        $start.ArgumentList.Add('--fixtures')
+        $start.ArgumentList.Add($fixturePath)
+    }
+    $timeoutMinutes = if ($fixturePath) { 40 } else { 15 }
     $process = [System.Diagnostics.Process]::Start($start)
     try {
-        if (-not $process.WaitForExit(900000)) {
+        if (-not $process.WaitForExit($timeoutMinutes * 60000)) {
             $process.Kill($true)
             $process.WaitForExit()
-            throw 'The packaged-app smoke check timed out after 15 minutes.'
+            throw "The packaged-app check timed out after $timeoutMinutes minutes."
         }
         if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
             throw "The packaged application exited with code $($process.ExitCode) before writing a report."
@@ -153,6 +165,14 @@ try {
             throw $message
         }
         Write-Host "Native offline verification passed. Report: $reportPath"
+        foreach ($check in $result.Checks | Where-Object { $_.Detail }) {
+            $summary = "$($check.Name) ($($check.Seconds) s) $($check.Detail)"
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                Write-Host ('::notice title=Offline fixture qualification::' + $summary.Replace('%', '%25'))
+            } else {
+                Write-Host $summary
+            }
+        }
     } finally {
         $process.Dispose()
     }

@@ -19,14 +19,19 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        if (e.Args is ["--verify-offline", string report] && Path.IsPathFullyQualified(report))
+        if (e.Args is ["--verify-offline", string report, ..] && Path.IsPathFullyQualified(report))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             ApplyTheme(AppTheme.Dark);
             base.OnStartup(e);
             try
             {
-                Shutdown(await OfflinePackageVerification.RunAsync(report));
+                if (e.Args is [_, _, "--fixtures", string fixtures] && Path.IsPathFullyQualified(fixtures))
+                    Shutdown(await OfflinePackageVerification.RunAsync(report, fixtures));
+                else if (e.Args.Length == 2)
+                    Shutdown(await OfflinePackageVerification.RunAsync(report));
+                else
+                    Shutdown(1);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
             {

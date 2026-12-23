@@ -28,29 +28,33 @@ public partial class TranscriptionWindow
             UpdateBeats();
             NotationSheet.UpdateLayout();
             CompositionScore score = BuildScore();
-            string title = score.Title;
-            if (string.IsNullOrWhiteSpace(title) || score.Sections.Count == 0)
-                throw new InvalidDataException("Enter a title and at least one maatra before exporting the score.");
-
-            TextBlock heading = new()
-            {
-                Text = title, FontSize = 24, FontWeight = FontWeights.SemiBold,
-                Foreground = (Brush)FindResource("InkBrush"), Padding = new Thickness(0, 0, 0, 12)
-            };
-            heading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            heading.Arrange(new Rect(heading.DesiredSize));
-
-            FrameworkElement[] rows = [heading, .. NotationSheet.Children.OfType<FrameworkElement>()];
-            ArtifactSettings settings = new(ShowChords.IsChecked == true ? _lastPassage : null, _sa, _tempo,
-                (int)RareCutoff.Value, _smoothChords, ShowChords.IsChecked == true, (Application.Current as App)?.Settings.Theme.ToString());
-            WriteExport(score, ArtifactKind.Pdf, settings,
-                path => WriteNotationPdf(rows, title, (Brush)FindResource("CardBrush"), path));
+            (ArtifactSettings settings, Action<string> write) = PrepareNotationPdf(score);
+            WriteExport(score, ArtifactKind.Pdf, settings, write);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or ArgumentException or InvalidOperationException)
         {
             StatusText.Text = $"Could not export PDF. {exception.Message}";
         }
+    }
+
+    internal (ArtifactSettings Settings, Action<string> Write) PrepareNotationPdf(CompositionScore score)
+    {
+        if (string.IsNullOrWhiteSpace(score.Title) || score.Sections.Count == 0)
+            throw new InvalidDataException("Enter a title and at least one maatra before exporting the score.");
+
+        TextBlock heading = new()
+        {
+            Text = score.Title, FontSize = 24, FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("InkBrush"), Padding = new Thickness(0, 0, 0, 12)
+        };
+        heading.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        heading.Arrange(new Rect(heading.DesiredSize));
+
+        FrameworkElement[] rows = [heading, .. NotationSheet.Children.OfType<FrameworkElement>()];
+        ArtifactSettings settings = new(ShowChords.IsChecked == true ? _lastPassage : null, _sa, _tempo,
+            (int)RareCutoff.Value, _smoothChords, ShowChords.IsChecked == true, (Application.Current as App)?.Settings.Theme.ToString());
+        return (settings, path => WriteNotationPdf(rows, score.Title, (Brush)FindResource("CardBrush"), path));
     }
 
     internal static void WriteNotationPdf(FrameworkElement[] rows, string title, Brush background, string path)

@@ -19,9 +19,9 @@ using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
-internal static class OfflinePackageVerification
+internal static partial class OfflinePackageVerification
 {
-    internal static async Task<int> RunAsync(string reportPath)
+    internal static async Task<int> RunAsync(string reportPath, string? fixtureDirectory = null)
     {
         Stopwatch elapsed = Stopwatch.StartNew();
         List<Check> checks = [];
@@ -119,6 +119,9 @@ internal static class OfflinePackageVerification
             }
             else
                 checks.Add(new Check("WinMM output unavailable on this runner. Playback verified with PCM capture.", 0));
+
+            if (fixtureDirectory is not null)
+                await VerifySuppliedFixturesAsync(fixtureDirectory, files.Folder, checks);
         }
         catch (Exception error)
         {
@@ -521,26 +524,11 @@ internal static class OfflinePackageVerification
 
     private static void ExportPdf(CompositionWorkspace workspace, CompositionScore score)
     {
-        TextBlock title = new()
-        {
-            Text = score.Title, Foreground = Brushes.Black, FontSize = 22,
-            FontFamily = new FontFamily("Nirmala UI")
-        };
-        StackPanel notes = new() { Orientation = Orientation.Horizontal };
-        foreach (SwaraEvent note in score.Sections[0].Maatras.SelectMany(maatra => maatra.Swaras))
-            if (note.Pitch is { } pitch)
-                notes.Children.Add(SwaraGlyph.Create(pitch, 24));
-        FrameworkElement[] rows = [title, notes];
-        foreach (FrameworkElement row in rows)
-        {
-            row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            row.Arrange(new Rect(row.DesiredSize));
-        }
-        ArtifactEntry entry = new ArtifactHistory(workspace).Publish(score, ArtifactKind.Pdf,
-            new ArtifactSettings(null, 60, 90, 5, false, false, "Light"),
-            path => TranscriptionWindow.WriteNotationPdf(rows, score.Title, Brushes.White, path));
+        ArtifactEntry entry = PublishNotationPdf(workspace, score);
         using var document = PdfReader.Open(entry.Path, PdfDocumentOpenMode.Import);
-        Require(document.PageCount > 0 && new ArtifactHistory(workspace).Read().Count == 2,
+        Require(document.PageCount > 0 && document.Info.Title == score.Title
+            && document.Pages[0].Elements.GetDictionary("/Resources")?.Elements.GetDictionary("/XObject")?.Elements.Count > 1
+            && new ArtifactHistory(workspace).Read().Count == 2,
             "The PDF could not be reopened alongside its MIDI revision.");
     }
 
@@ -550,7 +538,7 @@ internal static class OfflinePackageVerification
             throw new InvalidDataException(message);
     }
 
-    private sealed record Check(string Name, double Seconds);
+    private sealed record Check(string Name, double Seconds, string? Detail = null);
 
     private sealed class ProbeFiles : IDisposable
     {
