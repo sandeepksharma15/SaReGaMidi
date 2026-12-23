@@ -15,7 +15,7 @@ public partial class StudioWindow
     private enum RecordingStep { Preparation, Separation, Analysis, Review }
 
     private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, Sa & melody", "Musical review"];
-    private readonly StemPlayback _stemPlayback = new();
+    private readonly StemPlayback _stemPlayback;
     private bool _tablaReady;
     private bool _tablaRunning;
     private RecordingStep _nextRecordingStep;

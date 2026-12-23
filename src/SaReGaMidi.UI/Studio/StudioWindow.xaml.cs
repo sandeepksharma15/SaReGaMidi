@@ -50,9 +50,10 @@ public partial class StudioWindow : Window
 
     #region Constructors
 
-    internal StudioWindow(string workFolder, bool demo = false)
+    internal StudioWindow(string workFolder, bool demo = false, Func<NAudio.Wave.IWavePlayer>? createStemOutput = null)
     {
         _demo = demo;
+        _stemPlayback = new StemPlayback(createStemOutput);
         InitializeComponent();
         AppVersion.Text = App.VersionLabel;
         _workFolder = demo ? StudioFixtures.WorkFolder(workFolder) : workFolder;

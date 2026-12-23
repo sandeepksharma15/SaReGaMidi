@@ -89,7 +89,17 @@ internal static class OfflinePackageVerification
 
             step.Restart();
             await VerifyRecordingWizardAsync(files.Folder, source);
-            checks.Add(new Check("Recording wizard checkpoints, four stem waveforms and selected lead", step.Elapsed.TotalSeconds));
+            checks.Add(new Check("Recording wizard, synchronized stem joins and percussion/accompaniment A/B PCM",
+                step.Elapsed.TotalSeconds));
+
+            step.Restart();
+            if (WaveOut.DeviceCount > 0)
+            {
+                await VerifyWaveOutAsync(source);
+                checks.Add(new Check("WinMM output position, synchronized stem join and seek", step.Elapsed.TotalSeconds));
+            }
+            else
+                checks.Add(new Check("WinMM output unavailable on this runner. Playback verified with PCM capture.", 0));
         }
         catch (Exception error)
         {
@@ -192,7 +202,8 @@ internal static class OfflinePackageVerification
 
     private static async Task VerifyRecordingWizardAsync(string workFolder, string source)
     {
-        StudioWindow studio = new(Path.Combine(workFolder, "wizard"));
+        VerificationOutput? output = null;
+        StudioWindow studio = new(Path.Combine(workFolder, "wizard"), createStemOutput: () => output = new());
         try
         {
             await studio.LoadRecordingAsync(source);
@@ -219,7 +230,7 @@ internal static class OfflinePackageVerification
             Require(studio.TablaVersionControls.Visibility == Visibility.Visible && studio.TablaVersionA.IsChecked == true
                 && studio.UseRecoveredTablaBox.IsChecked == false && studio.PlayAccompanimentButton.IsEnabled,
                 "The recovery comparison is missing or was applied without confirmation.");
-            studio.TablaVersionB.IsChecked = true;
+            VerifyStemControls(studio, () => output ?? throw new InvalidDataException("Stem playback did not start."));
             Require(studio.WizardDrumPreview.PlayButton.IsEnabled && studio.PlayPercussionButton.IsEnabled,
                 "The recovered percussion preview is unavailable.");
             studio.UseRecoveredTablaBox.IsChecked = true;
@@ -237,6 +248,123 @@ internal static class OfflinePackageVerification
         finally
         {
             studio.Close();
+        }
+    }
+
+    private static void VerifyStemControls(StudioWindow studio, Func<VerificationOutput> output)
+    {
+        RecordingPreview drum = studio.WizardDrumPreview;
+        RecordingPreview bass = studio.WizardBassPreview;
+        const double start = .25;
+        const double joinedAt = .5;
+        const int count = 1024;
+        Click(drum.PlayButton);
+        drum.PositionSlider.Value = start;
+        VerificationOutput playing = output();
+        playing.Read(DemucsSeparation.SampleRate / 4);
+        Click(bass.PlayButton);
+        Require(ReferenceEquals(playing, output()) && Math.Abs(bass.PositionSlider.Value - joinedAt) < 1e-6,
+            "Adding Bass restarted the player or moved the shared playhead.");
+        short[] joined = playing.Read(count);
+
+        Click(drum.StopButton);
+        drum.PositionSlider.Value = joinedAt;
+        Click(drum.PlayButton);
+        short[] drumsOnly = output().Read(count);
+        Click(drum.StopButton);
+        bass.PositionSlider.Value = joinedAt;
+        Click(bass.PlayButton);
+        short[] bassOnly = output().Read(count);
+        Require(joined.Zip(drumsOnly, bassOnly).All(samples =>
+            Math.Abs(samples.First - Math.Clamp(samples.Second + samples.Third, short.MinValue, short.MaxValue)) <= 2),
+            "The joined stem did not render at the current source frame.");
+        Click(bass.StopButton);
+
+        CheckComparison(studio.PlayPercussionButton);
+        CheckComparison(studio.PlayAccompanimentButton);
+        studio.TablaVersionB.IsChecked = true;
+        return;
+
+        void CheckComparison(Button button)
+        {
+            studio.TablaVersionA.IsChecked = true;
+            drum.PositionSlider.Value = start;
+            Click(button);
+            VerificationOutput active = output();
+            active.Read(DemucsSeparation.SampleRate / 4);
+            studio.TablaVersionB.IsChecked = true;
+            Require(ReferenceEquals(active, output()) && Math.Abs(drum.PositionSlider.Value - joinedAt) < 1e-6,
+                "Switching to tabla B restarted playback or moved the playhead.");
+            short[] continuous = active.Read(count);
+            Click(drum.StopButton);
+            drum.PositionSlider.Value = joinedAt;
+            Click(button);
+            Require(continuous.SequenceEqual(output().Read(count)), "Tabla B rendered different frames after a seek.");
+            Click(drum.StopButton);
+        }
+    }
+
+    private static async Task VerifyWaveOutAsync(string source)
+    {
+        StemPlayback playback = new();
+        try
+        {
+            playback.SetSources([(StemChannels.Drums, source), (StemChannels.Bass, source)]);
+            playback.Toggle(StemChannels.Drums);
+            await WaitForPosition(.1);
+            double beforeJoin = playback.Position;
+            playback.Toggle(StemChannels.Bass);
+            Require(playback.IsPlaying(StemChannels.Bass) && playback.IsPlaying(StemChannels.Drums)
+                && playback.Position >= beforeJoin, "WinMM playback restarted when Bass joined Drums.");
+            playback.Seek(.75);
+            await WaitForPosition(.8);
+        }
+        finally
+        {
+            playback.Clear();
+        }
+        return;
+
+        async Task WaitForPosition(double position)
+        {
+            Stopwatch wait = Stopwatch.StartNew();
+            while (playback.Position < position && wait.Elapsed < TimeSpan.FromSeconds(3))
+                await Task.Delay(30);
+            Require(playback.Position >= position, "The Windows audio device did not advance playback.");
+        }
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private sealed class VerificationOutput : IWavePlayer, IWavePosition
+    {
+        private IWaveProvider? _source;
+        private long _position;
+
+        public event EventHandler<StoppedEventArgs>? PlaybackStopped;
+        public float Volume { get; set; } = 1;
+        public PlaybackState PlaybackState { get; private set; }
+        public WaveFormat OutputWaveFormat => _source!.WaveFormat;
+        public long GetPosition() => _position;
+        public void Init(IWaveProvider waveProvider) => _source = waveProvider;
+        public void Play() => PlaybackState = PlaybackState.Playing;
+        public void Pause() => PlaybackState = PlaybackState.Paused;
+        public void Stop()
+        {
+            PlaybackState = PlaybackState.Stopped;
+            PlaybackStopped?.Invoke(this, new StoppedEventArgs());
+        }
+        public void Dispose() => Stop();
+
+        internal short[] Read(int frames)
+        {
+            Require(PlaybackState == PlaybackState.Playing, "The capture output was not playing.");
+            short[] samples = new short[frames * OutputWaveFormat.Channels];
+            Span<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan());
+            int read = _source!.Read(bytes);
+            Require(read == bytes.Length, "The PCM capture ended before the requested frame.");
+            _position += read;
+            return samples;
         }
     }
 

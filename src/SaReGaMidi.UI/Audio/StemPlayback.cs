@@ -10,13 +10,15 @@ internal sealed class StemPlayback
 {
     private StemMix _mix = new();
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(60) };
-    private WaveOut? _output;
+    private readonly Func<IWavePlayer> _createOutput;
+    private IWavePlayer? _output;
     private StemChannels _active;
     private bool _accompaniment;
     private int _origin;
 
-    internal StemPlayback()
+    internal StemPlayback(Func<IWavePlayer>? createOutput = null)
     {
+        _createOutput = createOutput ?? (() => new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 });
         _clock.Tick += (_, _) =>
         {
             try
@@ -39,7 +41,7 @@ internal sealed class StemPlayback
     internal double Position { get; private set; }
 
     private int AudibleFrame => _output is { } output
-        ? Math.Min(_mix.Frames, _origin + (int)(output.GetPosition() / output.OutputWaveFormat.BlockAlign))
+        ? Math.Min(_mix.Frames, _origin + (int)(((IWavePosition)output).GetPosition() / output.OutputWaveFormat.BlockAlign))
         : _origin;
 
     internal bool IsPlaying(StemChannels channel) => channel == StemChannels.Accompaniment
@@ -128,7 +130,7 @@ internal sealed class StemPlayback
     private void StartOutput()
     {
         _mix.Seek(_origin);
-        WaveOut output = new() { BufferMilliseconds = 40, NumberOfBuffers = 3 };
+        IWavePlayer output = _createOutput();
         _output = output;
         try
         {
@@ -160,7 +162,7 @@ internal sealed class StemPlayback
     private void CloseOutput()
     {
         _clock.Stop();
-        WaveOut? output = _output;
+        IWavePlayer? output = _output;
         _output = null;
         output?.Dispose();
     }
