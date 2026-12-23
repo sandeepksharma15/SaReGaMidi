@@ -190,21 +190,23 @@ public partial class TranscriptionWindow
             TranscriptionRow row = _rows[index];
             bool newSection = index == 0 || row.StartBeat.HasValue
                 || !string.Equals(section, row.Section, StringComparison.OrdinalIgnoreCase);
-            int beat = row.RecordingTiming != RecordingTimingKind.Free && int.TryParse(row.Beat, out int cycleBeat)
-                ? cycleBeat : 0;
+            bool reviewedRhythm = row.ActiveRhythm is not null || row.HasRhythmEvidence;
+            int beat = !reviewedRhythm && row.RecordingTiming != RecordingTimingKind.Free
+                && int.TryParse(row.Beat, out int cycleBeat) ? cycleBeat : 0;
+            int maxColumns = lineLength;
+            if (row.ActiveRhythm is { } rhythm && !rhythm.IsUnknown() && row.RecordingTiming != RecordingTimingKind.Free)
+            {
+                int cycle = (int)Math.Ceiling(rhythm.CyclePulses() / rhythm.PulsesPerMaatra);
+                maxColumns = cycle <= 8 ? cycle * 2 : Math.Min(16, cycle);
+            }
 
-            if (newSection || row.StartsPrintedLine == true || (row.StartsPrintedLine is null && columns >= lineLength))
+            if (newSection || row.StartsPrintedLine == true || (row.StartsPrintedLine is null && columns >= maxColumns))
             {
                 if (newSection && !string.IsNullOrWhiteSpace(row.Section))
                 {
                     TextBlock heading = new()
                     {
-                        Text = RanjishHiSahiDraft.DisplaySectionName(row.Section) + (row.RecordingTiming switch
-                        {
-                            RecordingTimingKind.Free => " · Free time",
-                            RecordingTimingKind.Uncertain => " · Timing uncertain",
-                            _ => string.Empty
-                        }),
+                        Text = RanjishHiSahiDraft.DisplaySectionName(row.Section) + RhythmHeading(row),
                         FontFamily = new FontFamily("Nirmala UI"),
                         FontWeight = FontWeights.SemiBold,
                         Margin = new Thickness(0, 8, 0, 4)
@@ -231,9 +233,17 @@ public partial class TranscriptionWindow
             }
 
             marks.TryGetValue(beat, out string? mark);
+            bool divider = mark is not null;
+            if (row.ActiveRhythm is { } assigned && row.RecordingTiming != RecordingTimingKind.Free)
+            {
+                var sectionMarks = assigned.Marks(row.SectionOffset).ToArray();
+                mark = sectionMarks.Length == 0 ? null : string.Join("  ", sectionMarks.Select(item =>
+                    item.Offset < .000001 ? item.Mark : $"{item.Mark} +{item.Offset:0.##}"));
+                divider = sectionMarks.Any(item => item.Offset < .000001);
+            }
             AddNotationColumn(line, columns);
             FrameworkElement cell = CreateNotationCell(row, mark, index, anchors,
-                showDivider: line.Children.Count > 0 && mark is not null);
+                showDivider: line.Children.Count > 0 && divider);
             Grid.SetColumn(cell, columns);
             if (harmony.Count > 0)
                 Grid.SetRow(cell, 1);
@@ -300,6 +310,13 @@ public partial class TranscriptionWindow
         ShowRecordingMaatra();
         ShowPhraseSelection();
     }
+
+    private static string RhythmHeading(TranscriptionRow row)
+        => row.RecordingTiming == RecordingTimingKind.Free ? " · Free time"
+            : row.ActiveRhythm is { } rhythm ? $" · {rhythm.Label()}"
+            : row.HasRhythmEvidence ? " · Rhythm unconfirmed"
+            : row.RecordingTiming == RecordingTimingKind.Uncertain ? " · Timing uncertain"
+            : string.Empty;
 
     private static void AddNotationColumn(Grid line, int index)
         => line.ColumnDefinitions.Add(new ColumnDefinition
@@ -376,8 +393,10 @@ public partial class TranscriptionWindow
         cell.SetResourceReference(StyleProperty, "NotationCell");
         _notationCells.Add(cell);
 
-        string beatLabel = string.IsNullOrEmpty(row.Beat) || row.RecordingTiming == RecordingTimingKind.Free
-            ? string.Empty : $", beat {row.Beat}";
+        string beatLabel = row.ActiveRhythm is not null || row.HasRhythmEvidence
+            ? string.IsNullOrEmpty(mark) ? string.Empty : $", cycle mark {mark}"
+            : string.IsNullOrEmpty(row.Beat) || row.RecordingTiming == RecordingTimingKind.Free
+                ? string.Empty : $", beat {row.Beat}";
         string reviewLabel = needsReview ? $", {row.Annotation}" : string.Empty;
         AutomationProperties.SetName(cell, $"Maatra {index + 1}{beatLabel}, {row.Swaras}, {row.Lyrics}{reviewLabel}");
         cell.Click += NotationCell_Click;
@@ -425,10 +444,14 @@ public partial class TranscriptionWindow
         TranscriptionRow? earlierBeat = _rows.Take(index).LastOrDefault(earlier => earlier.Beat == row.Beat
             && string.Equals(earlier.Section, row.Section, StringComparison.OrdinalIgnoreCase)
             && !earlier.IsBlank && !string.IsNullOrWhiteSpace(earlier.Swaras));
+        int? previousStart = row.StartBeat;
+        string previousSection = row.Section;
         MaatraEditor editor = new(row, _workspace.Pages.Count, taal.MaatraCount,
             row.BorrowedFrom ?? earlierBeat, GetMeendDestinations(index)) { Owner = this };
         if (editor.ShowDialog() == true)
         {
+            if (previousStart != row.StartBeat || previousSection != row.Section)
+                ClearRhythmEvidence();
             MaatraGrid.Items.Refresh();
             SourcePages.SelectedIndex = _rows[index].SourcePage - 1;
             MarkEdited();

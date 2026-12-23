@@ -58,6 +58,12 @@ The raw pitch contour retains its original source timestamps. Suggested Sa inclu
 
 Drone detection looks for a persistent low Sa or Pa component in the separated bass waveform. It keeps the raw bass, exposes separately auditionable moving bass and drone when supported, and adds a dedicated MIDI channel. Review can abstain or keep the original bass. Existing mixed workspaces can save a split from the Analysis tab. Previous saved score revisions retain their audio files. The detector can confuse a long stable bass note with drone, and it does not identify the acoustic instrument. Native Windows acceptance includes choosing, auditioning and switching parts with the network disabled.
 
+## P1.5 section rhythm review
+
+The offline analyzer ranks catalog taals and Western meters independently from local percussion attacks. Use **Review section rhythm** during Musical Review or in an existing recording score. Audition the original or drums for a section and review the fit, pulse ratio and first sam/downbeat. Accept a suggestion, select another catalog taal, enter a Western time signature, or mark the section unknown. Confirmed choices are saved per section alongside the source-time map. The analyzer abstains when the available attacks are weak, uniform or insufficiently repetitive. Its taal evidence comes from grouping and bass-versus-upper attacks, so its rankings remain suggestions for review.
+
+Confirmed choices update cycle labels in the notation and time-signature events in MIDI. MIDI converts its tick grid and compensates with tempo events, preserving source timestamps when changing the time signature, pulse ratio or pickup. Free and unknown sections use a technical MIDI grid with explanatory markers. Scanned scores retain their existing taal and accompaniment behavior. Optional raag suggestions remain deferred until phrase-level evaluation supports them.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

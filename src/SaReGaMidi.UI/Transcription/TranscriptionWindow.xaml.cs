@@ -63,6 +63,7 @@ public partial class TranscriptionWindow : Window
             : TaalCatalog.All.Prepend(TaalCatalog.RecordingGrid);
         if (workspace.RecordingPath is string recording)
         {
+            TaalLabel.Content = "Default notation grid";
             SourcePages.Visibility = Visibility.Collapsed;
             ScanScroll.Visibility = Visibility.Collapsed;
             RecordingScroll.Visibility = Visibility.Visible;
@@ -343,6 +344,8 @@ public partial class TranscriptionWindow : Window
                     StartBeat = startBeat,
                     RecordingBpm = section.RecordingBpm,
                     RecordingTiming = section.RecordingTiming,
+                    Rhythm = startBeat.HasValue ? section.Rhythm : null,
+                    RhythmEvidence = startBeat.HasValue ? section.RhythmEvidence : null,
                     RecordingAnchors = maatra.RecordingAnchors,
                     StemNotes = maatra.StemNotes,
                     Swaras = maatra.Swaras.Count == 0 ? string.Empty : MaatraNotation.Format(maatra.Swaras),
@@ -392,7 +395,9 @@ public partial class TranscriptionWindow : Window
                 sections.Add(new ScoreSection(sectionName, startBeat, maatras.AsReadOnly())
                 {
                     RecordingBpm = row.RecordingBpm,
-                    RecordingTiming = row.RecordingTiming
+                    RecordingTiming = row.RecordingTiming,
+                    Rhythm = row.Rhythm,
+                    RhythmEvidence = row.RhythmEvidence
                 });
             }
 
@@ -460,12 +465,18 @@ public partial class TranscriptionWindow : Window
 
         if (index < _rows.Count && neighbor is not null)
         {
+            if (neighbor.StartBeat.HasValue)
+            {
+                row.Rhythm = neighbor.Rhythm?.WithSectionStart(-1);
+                neighbor.Rhythm = null;
+            }
             neighbor.StartBeat = null;
             if (neighbor.StartsPrintedLine == true)
                 neighbor.StartsPrintedLine = false;
         }
 
         _rows.Insert(index, row);
+        ClearRhythmEvidence();
         MaatraGrid.Items.Refresh();
         MaatraGrid.SelectedItem = row;
         MaatraGrid.ScrollIntoView(row);
@@ -513,10 +524,12 @@ public partial class TranscriptionWindow : Window
             _rows[index].StartBeat = removed.StartBeat;
             _rows[index].RecordingTiming = removed.RecordingTiming;
             _rows[index].RecordingBpm = removed.RecordingBpm;
+            _rows[index].Rhythm = removed.Rhythm?.WithSectionStart(1);
         }
 
         MaatraGrid.Items.Refresh();
         MaatraGrid.SelectedIndex = Math.Min(index, _rows.Count - 1);
+        ClearRhythmEvidence();
         MarkEdited();
         UpdateBeats();
     }
@@ -571,6 +584,9 @@ public partial class TranscriptionWindow : Window
         int beat = 0;
         string? section = null;
         RecordingTimingKind? kind = null;
+        SectionRhythm? rhythm = null;
+        bool hasRhythmEvidence = false;
+        int offset = 0;
 
         foreach (TranscriptionRow row in _rows)
         {
@@ -579,9 +595,15 @@ public partial class TranscriptionWindow : Window
             {
                 beat = row.StartBeat.GetValueOrDefault();
                 kind = row.RecordingTiming;
+                rhythm = row.Rhythm;
+                hasRhythmEvidence = row.RhythmEvidence is not null;
+                offset = 0;
             }
 
             row.RecordingTiming = kind;
+            row.ActiveRhythm = rhythm;
+            row.HasRhythmEvidence = hasRhythmEvidence;
+            row.SectionOffset = offset++;
             row.Beat = beat >= 1 && beat <= cycleLength ? beat.ToString() : string.Empty;
             beat = beat >= 1 && beat <= cycleLength ? (beat % cycleLength) + 1 : 0;
             section = name;

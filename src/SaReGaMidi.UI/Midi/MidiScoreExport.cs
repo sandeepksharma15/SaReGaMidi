@@ -39,7 +39,6 @@ internal static class MidiScoreExport
         bass.Add(new TextEvent("Bass", MetaEventType.SequenceTrackName, 0));
         chords.Add(new TextEvent(hasStemTracks ? "Other instruments" : "Chords", MetaEventType.SequenceTrackName, 0));
         melody.Add(new TextEvent("Melody", MetaEventType.SequenceTrackName, 0));
-        melody.Add(new TimeSignatureEvent(0, taal.MaatraCount, 2, 24, 8));
         drums.Add(new TextEvent(hasStemTracks ? "Drums" : $"Theka - {taal.Name}", MetaEventType.SequenceTrackName, 0));
 
         // A section may restart on a different taal beat. Align that entry to the next matching grid beat.
@@ -47,6 +46,16 @@ internal static class MidiScoreExport
         int rangeEnd = checked(passage.StartMaatra + passage.MaatraCount);
         if (passage.StartMaatra < 0 || passage.MaatraCount < 1 || rangeEnd > score.Sections.Sum(s => s.Maatras.Count))
             throw new InvalidDataException("Choose a non-empty passage within the score.");
+
+        RecordingMidiGrid? rhythmGrid = null;
+        if (!includeAccompaniment && score.Sections.Any(section => section.Rhythm is not null || section.RhythmEvidence is not null))
+        {
+            rhythmGrid = new RecordingMidiGrid(score, passage, Resolution);
+            rhythmGrid.WriteRhythm(melody, taal.MaatraCount);
+            sourceTiming ??= RecordingTimingMap.Create(score with { RecordingTempo = tempo });
+        }
+        else
+            melody.Add(new TimeSignatureEvent(0, taal.MaatraCount, 2, 24, 8));
 
         PlaybackTimeline timeline = ScorePerformance.BuildTimeline(score, [passage]);
         if (!auditionUnclearAsRests && timeline.UnclearBeats.FirstOrDefault() is PlaybackBeat unclear)
@@ -90,7 +99,7 @@ internal static class MidiScoreExport
             elapsed++;
         }
         if (sourceTiming is not null)
-            WriteSourceTempos(melody, sourceTiming, passage);
+            WriteSourceTempos(melody, sourceTiming, passage, rhythmGrid);
 
         List<MelodyNote> notes = [];
         int[] scale = FrequentOffsets(score, rareCutoff);
@@ -176,12 +185,26 @@ internal static class MidiScoreExport
         bass.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         if (hasStemTracks && score.HasDrone)
             drone.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
+        if (rhythmGrid is not null)
+        {
+            foreach (MidiEvent item in file.SelectMany(track => track))
+                item.AbsoluteTime = rhythmGrid.MidiTick(item.AbsoluteTime);
+
+            if (noteStarts is not null)
+            {
+                var writtenStarts = noteStarts.ToArray();
+                noteStarts.Clear();
+                foreach (var (tick, note) in writtenStarts)
+                    noteStarts[rhythmGrid.MidiTick(tick)] = note;
+            }
+        }
         using MemoryStream output = new();
         MidiFile.Export(output, file);
         return output.ToArray();
     }
 
-    private static void WriteSourceTempos(IList<MidiEvent> melody, RecordingTimingMap timing, ScorePass passage)
+    private static void WriteSourceTempos(IList<MidiEvent> melody, RecordingTimingMap timing, ScorePass passage,
+        RecordingMidiGrid? rhythmGrid)
     {
         int start = passage.StartMaatra;
         int end = start + passage.MaatraCount;
@@ -189,23 +212,27 @@ internal static class MidiScoreExport
         long endTick = (long)passage.MaatraCount * Resolution;
         long[] ticks = timing.Points.Where(point => point.Maatra > start && point.Maatra < end)
             .Select(point => (long)Math.Round((point.Maatra - start) * Resolution))
+            .Concat(rhythmGrid?.Boundaries ?? [])
             .Where(tick => tick > 0 && tick < endTick)
-            .Append(endTick).Distinct().ToArray();
+            .Append(endTick).Distinct().Order().ToArray();
         long from = 0;
         int previousTempo = 0;
         double elapsedMicroseconds = 0;
         foreach (long to in ticks)
         {
             double target = (timing.SourceSeconds(start + to / (double)Resolution) - origin) * 1_000_000;
-            double maatras = (to - from) / (double)Resolution;
-            double tempo = Math.Round((target - elapsedMicroseconds) / maatras);
+            long midiSpan = rhythmGrid is null ? to - from : rhythmGrid.MidiTick(to) - rhythmGrid.MidiTick(from);
+            if (midiSpan == 0)
+                continue;
+            double quarters = midiSpan / (double)Resolution;
+            double tempo = Math.Round((target - elapsedMicroseconds) / quarters);
             if (tempo is < 1 or > 0xFFFFFF)
                 throw new InvalidDataException("These timing anchors are too far apart in time for the written passage's MIDI grid.");
 
             int microseconds = (int)tempo;
             if (microseconds != previousTempo)
                 melody.Add(new TempoEvent(microseconds, from));
-            elapsedMicroseconds += microseconds * maatras;
+            elapsedMicroseconds += microseconds * quarters;
             previousTempo = microseconds;
             from = to;
         }

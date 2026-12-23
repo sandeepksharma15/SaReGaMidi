@@ -193,7 +193,10 @@
                                     <Polyline x:Name="ReviewWave" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
                                 </Viewbox>
                             </Grid>
-                            <ListBox x:Name="ActualRegions" Visibility="Collapsed" AutomationProperties.Name="Detected tempo regions" MaxHeight="210" />
+                            <ListBox x:Name="ActualRegions" Visibility="Collapsed" AutomationProperties.Name="Recording sections and rhythm" MaxHeight="210" />
+                            <Button x:Name="LiveRhythmReview" Content="Review section rhythm…" Visibility="Collapsed"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource ActionButton}"
+                                    Click="ReviewLiveRhythm_Click" />
                             <WrapPanel x:Name="DemoTempoControls">
                                 <Label Content="Opening timing" Target="{Binding ElementName=OpeningBox}" />
                                 <ComboBox x:Name="OpeningBox" SelectedIndex="0" MinWidth="100" Margin="0,0,10,4">

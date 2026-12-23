@@ -130,6 +130,11 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
             if (section.RecordingBpm is double bpm && (!double.IsFinite(bpm) || bpm is < 20 or > 400
                 || score.RecordingSa is null))
                 throw new InvalidDataException("A recording tempo must be between 20 and 400 maatras per minute.");
+            if ((section.Rhythm is not null || section.RhythmEvidence is not null) && (pageCount != 0 || score.RecordingSa is null)
+                || section.Rhythm is { } rhythm && !rhythm.IsValid()
+                || section.RhythmEvidence is { } evidence && (!Enum.IsDefined(evidence.Source) || evidence.Attacks < 0
+                    || !ValidCandidates(evidence.Taals, indian: true) || !ValidCandidates(evidence.Meters, indian: false)))
+                throw new InvalidDataException("A recording section has invalid taal or meter information.");
 
             foreach (ScoreMaatra maatra in section.Maatras)
             {
@@ -197,6 +202,11 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
         if (sourceTiming)
             _ = RecordingTimingMap.Create(score);
     }
+
+    private static bool ValidCandidates(IReadOnlyList<RhythmCandidate>? candidates, bool indian)
+        => candidates is { Count: <= 3 } && candidates.All(candidate => candidate is not null
+            && candidate.Rhythm is { } rhythm && rhythm.IsValid() && !rhythm.IsUnknown()
+            && (rhythm.TaalName is not null) == indian && double.IsFinite(candidate.Fit) && candidate.Fit is >= 0 and <= 1);
 
     private sealed record Document(int Version, CompositionScore Score);
 }

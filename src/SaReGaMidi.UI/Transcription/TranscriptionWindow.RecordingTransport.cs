@@ -382,8 +382,8 @@ public partial class TranscriptionWindow
     private string? ApplyRecordingTiming(int index, RecordingTimingEdit edit)
     {
         TranscriptionRow row = _rows[index];
-        TranscriptionRow region = edit.Beat.HasValue ? row
-            : _rows.Take(index + 1).LastOrDefault(candidate => candidate.StartBeat.HasValue) ?? row;
+        TranscriptionRow start = _rows.Take(index + 1).LastOrDefault(candidate => candidate.StartBeat.HasValue) ?? row;
+        TranscriptionRow region = edit.Beat.HasValue ? row : start;
         (int? beat, double? end, RecordingTimingKind? kind, IReadOnlyList<RecordingAnchor>? anchors) =
             (row.StartBeat, _recordingEndSeconds, region.RecordingTiming, row.RecordingAnchors);
 
@@ -402,6 +402,9 @@ public partial class TranscriptionWindow
         try
         {
             _ = RecordingTimingMap.Create(BuildScore());
+            if (edit.Beat.HasValue && !ReferenceEquals(start, row))
+                row.Rhythm = start.Rhythm?.WithSectionStart(index - _rows.IndexOf(start));
+            ClearRhythmEvidence();
             return null;
         }
         catch (Exception exception) when (IsRecordingError(exception))
@@ -453,7 +456,9 @@ public partial class TranscriptionWindow
             }
         }
         SetRecordingHighlight(index, active);
-        RecordingRegionText.Text = $"Maatra {index + 1} · {_timingKinds[index]} timing";
+        string rhythm = _rows[index].ActiveRhythm is { } chosen && _timingKinds[index] != RecordingTimingKind.Free
+            ? $" · {chosen.Label()}" : string.Empty;
+        RecordingRegionText.Text = $"Maatra {index + 1} · {_timingKinds[index]} timing{rhythm}";
     }
 
     private void SetRecordingHighlight(int index, int? swara)

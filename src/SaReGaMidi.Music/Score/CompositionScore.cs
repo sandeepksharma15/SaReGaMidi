@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using SaReGaMidi.Music.Rhythm;
 
 namespace SaReGaMidi.Music.Score;
 
@@ -44,6 +45,12 @@ public sealed record ScoreSection(string Name, int StartBeat, IReadOnlyList<Scor
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RecordingTimingKind? RecordingTiming { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SectionRhythm? Rhythm { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SectionRhythmEvidence? RhythmEvidence { get; init; }
 }
 
 /// <summary>A maatra and its separate lyric row. A source page is a one-based reference into the workspace manifest.</summary>

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
+using SaReGaMidi.Music.Rhythm;
 using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
@@ -17,6 +18,16 @@ public sealed class TranscriptionRow : INotifyPropertyChanged
     internal double? RecordingBpm { get; set; }
 
     internal RecordingTimingKind? RecordingTiming { get; set; }
+
+    internal SectionRhythm? Rhythm { get; set; }
+
+    internal SectionRhythmEvidence? RhythmEvidence { get; set; }
+
+    internal SectionRhythm? ActiveRhythm { get; set; }
+
+    internal bool HasRhythmEvidence { get; set; }
+
+    internal int SectionOffset { get; set; }
 
     internal IReadOnlyList<RecordingAnchor>? RecordingAnchors { get; set; }
 

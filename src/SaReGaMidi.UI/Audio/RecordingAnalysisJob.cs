@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using NAudio.MediaFoundation;
 using NAudio.Wave;
 using SaReGaMidi.Music.Audio;
+using SaReGaMidi.Music.Rhythm;
 using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
@@ -134,8 +135,15 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             progress.Report(new RecordingProgress(2, "Estimating pulse and melody from the isolated recording."));
         }
 
-        CompositionScore draft = _originalDraft ??= RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
-            IsMixed ? _pulse : null, parts, IsMixed ? RecordingLead.Vocals : RecordingLead.Original);
+        if (_originalDraft is null)
+        {
+            CompositionScore transcription = RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
+                IsMixed ? _pulse : null, parts, IsMixed ? RecordingLead.Vocals : RecordingLead.Original);
+            progress.Report(new RecordingProgress(2, "Checking local percussion for taal and meter."));
+            _originalDraft = RecordingRhythmAnalysis.Analyze(transcription, parts?[RecordingStem.Drums] ?? _pulse,
+                parts is null ? RhythmEvidenceSource.Original : RhythmEvidenceSource.Drums, token);
+        }
+        CompositionScore draft = _originalDraft;
         _draft = parts is not null && draft.LeadEvidence?.SuggestedSa is not null
             ? ReviewDrone(draft, split: true, token, parts[RecordingStem.Bass])
             : draft;

@@ -101,6 +101,8 @@
                             <TextBox x:Name="RecordingTranspose" Text="0" LostKeyboardFocus="RecordingMode_Changed" />
                             <Separator Margin="0,12,0,8" />
                             <TextBlock x:Name="RecordingRegionText" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                            <Button Content="Review section rhythm…" Click="ReviewRecordingRhythm_Click"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <Button Content="Edit timing at selection…" Click="EditRecordingTiming_Click"
                                     HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
@@ -126,7 +128,7 @@
                                 <TextBox x:Name="TitleBox" TextChanged="TitleBox_TextChanged" MinHeight="30" />
                             </StackPanel>
                             <StackPanel Grid.Column="1">
-                                <Label Content="_Taal" Target="{Binding ElementName=TaalBox}" Padding="0,0,0,4" />
+                                <Label x:Name="TaalLabel" Content="_Taal" Target="{Binding ElementName=TaalBox}" Padding="0,0,0,4" />
                                 <ComboBox x:Name="TaalBox" DisplayMemberPath="Name" MinHeight="30"
                                           SelectionChanged="TaalBox_SelectionChanged" />
                             </StackPanel>

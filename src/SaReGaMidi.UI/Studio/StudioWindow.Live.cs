@@ -46,7 +46,7 @@ public partial class StudioWindow
         LiveLeadControls.Visibility = Visibility.Visible;
         Grid.SetColumnSpan(LeadReviewCard, 3);
         LeadBox.DisplayMemberPath = nameof(RecordingLeadOption.Label);
-        ActualRegions.Visibility = ActualReviewSummary.Visibility = Visibility.Visible;
+        ActualRegions.Visibility = ActualReviewSummary.Visibility = LiveRhythmReview.Visibility = Visibility.Visible;
         UpdateLiveIntake();
     }
 
@@ -452,7 +452,7 @@ public partial class StudioWindow
             start += section.Maatras.Count;
             double to = timing.SourceSeconds(start);
             string pulse = section.RecordingBpm is double bpm ? $"{bpm:0.#} BPM" : "Timing uncertain";
-            return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse}";
+            return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse} · {RhythmSummary(section)}";
         }).ToArray();
         LiveParts.Visibility = _liveDraft.HasRecordingStems ? Visibility.Visible : Visibility.Collapsed;
         LiveMovingBass.IsEnabled = LiveDrone.IsEnabled = _liveDraft.HasDrone;
@@ -464,6 +464,46 @@ public partial class StudioWindow
         ActualReviewSummary.Text = $"Current draft lead · {leadLabel}. The Other stem may contain several instruments.";
         LiveSaSuggestion.Text = RecordingReview.Suggestion(_liveDraft.LeadEvidence);
         RecordingReview.DrawContour(LiveContour, LiveContourCaption, _liveDraft.LeadEvidence);
+    }
+
+    private static string RhythmSummary(ScoreSection section)
+    {
+        if (section.RecordingTiming == RecordingTimingKind.Free)
+            return "Free time";
+        if (section.Rhythm is { } rhythm)
+            return rhythm.Label();
+
+        string? taal = section.RhythmEvidence?.Taals.FirstOrDefault()?.Rhythm.Label();
+        string? meter = section.RhythmEvidence?.Meters.FirstOrDefault()?.Rhythm.Label();
+        string[] options = new[] { taal, meter }.OfType<string>().ToArray();
+        return options.Length == 0 ? "No rhythm suggestion" : $"Review {string.Join(" / ", options)}";
+    }
+
+    private void ReviewLiveRhythm_Click(object sender, RoutedEventArgs e)
+    {
+        if (_liveDraft is null || _liveJob is null || _busy)
+            return;
+
+        try
+        {
+            StopAudition();
+            RecordingTimingMap timing = RecordingTimingMap.Create(_liveDraft);
+            RecordingRhythmWindow dialog = new(_liveDraft, timing, _liveJob.CachedSource,
+                _liveDraft.HasRecordingStems ? _liveJob.StemPath(RecordingStem.Drums) : null,
+                Math.Max(0, ActualRegions.SelectedIndex)) { Owner = this };
+            if (dialog.ShowDialog() != true)
+                return;
+            _liveDraft = _liveDraft with
+            {
+                Sections = _liveDraft.Sections.Select((section, index) => section with { Rhythm = dialog.Choices[index] }).ToArray()
+            };
+            ShowLiveReview();
+            StatusText.Text = "Section rhythm updated. Build the score to keep the review.";
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not review section rhythm. {error.Message}";
+        }
     }
 
     private void SetSuggestedReference(CompositionScore draft)
