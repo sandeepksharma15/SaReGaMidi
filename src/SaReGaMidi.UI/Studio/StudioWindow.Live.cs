@@ -28,15 +28,14 @@ public partial class StudioWindow
     private bool _livePaused;
     private bool _liveFailed;
 
-    internal CompositionWorkspace? SavedWorkspace => _workspace;
-
-    private void SwitchToLive()
+    private void ConfigureLiveStudio()
     {
         Title = "SaReGaMidi · Composition studio";
         ModeLabel.Text = "Offline workspace";
         HomeDescription.Text = "Choose a recording or ordered scans for your composition.";
         RecentHeading.Text = "Recent workspaces";
-        ExitStudioButton.Content = "_Close studio";
+        ExitStudioButton.Visibility = Visibility.Collapsed;
+        LiveAppActions.Visibility = Visibility.Visible;
         BrowseWorkspaceButton.Visibility = LiveScanOptions.Visibility = ChooseTrackButton.Visibility = Visibility.Visible;
         ScanDescription.Text = "Arrange the pages and choose a taal before generating a local OCR draft.";
         ScanTaalBox.ItemsSource = TaalCatalog.All.Where(taal =>
@@ -84,7 +83,7 @@ public partial class StudioWindow
             int firstNumber = _pages.Count == 0 ? 1 : _pages.Max(page => page.Number) + 1;
             StudioPage[] pages = await Task.Run(() => dialog.FileNames.Select((source, index) =>
             {
-                string folder = Path.Combine(_fixtureFolder, Guid.NewGuid().ToString("N"));
+                string folder = Path.Combine(TemporaryFolder, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(folder);
                 string target = Path.Combine(folder, Path.GetFileName(source));
                 File.Copy(source, target);
@@ -142,6 +141,7 @@ public partial class StudioWindow
 
         using CancellationTokenSource cancellation = new();
         _liveCancellation = cancellation;
+        LiveAppActions.IsEnabled = false;
         LiveScanOptions.IsEnabled = false;
         PagesList.IsEnabled = false;
         BuildScanButton.Content = "_Cancel scan import";
@@ -160,6 +160,7 @@ public partial class StudioWindow
             _flow.OpenScore(StudioSource.Scan);
             StatusText.Text = result is null ? "Scans saved. Open the editor to enter the score."
                 : $"Draft saved · {result.ReviewCount} flagged maatras · {result.MissingPages.Count} unread pages.";
+            RememberWorkspace(_workspace);
         }
         catch (OperationCanceledException)
         {
@@ -174,6 +175,7 @@ public partial class StudioWindow
         finally
         {
             _liveCancellation = null;
+            LiveAppActions.IsEnabled = true;
             LiveScanOptions.IsEnabled = true;
             PagesList.IsEnabled = true;
             BuildScanButton.Content = "_Build OCR draft";
@@ -205,6 +207,7 @@ public partial class StudioWindow
 
         StopAudition();
         ClearLiveSelection();
+        ClearTemporaryFolder();
         _flow.Start(StudioSource.Mixed);
         _busy = true;
         IsEnabled = false;
@@ -296,7 +299,7 @@ public partial class StudioWindow
 
         _flow.ChangeTrackSource(source);
         _flow.Process();
-        _liveJob ??= new RecordingAnalysisJob(_trackPath, Path.Combine(_fixtureFolder, Guid.NewGuid().ToString("N")),
+        _liveJob ??= new RecordingAnalysisJob(_trackPath, Path.Combine(TemporaryFolder, Guid.NewGuid().ToString("N")),
             source == StudioSource.Mixed ? Path.Combine(AppContext.BaseDirectory, "Models") : null);
         if (_liveDraft is not null)
         {
@@ -612,27 +615,23 @@ public partial class StudioWindow
         }, _flow.Source);
     }
 
-    private void BrowseWorkspace_Click(object sender, RoutedEventArgs e)
+    private async void BrowseWorkspace_Click(object sender, RoutedEventArgs e)
     {
         OpenFolderDialog dialog = new() { Title = "Choose a folder containing composition.json" };
         if (Directory.Exists(_workFolder))
             dialog.InitialDirectory = _workFolder;
-        if (dialog.ShowDialog(this) != true)
-            return;
-
-        try
-        {
-            ResumeWorkspace(CompositionWorkspace.Open(dialog.FolderName));
-            OpenEditor();
-        }
-        catch (Exception error) when (IsLiveError(error))
-        {
-            StatusText.Text = $"Could not reopen the workspace. {error.Message}";
-        }
+        if (dialog.ShowDialog(this) == true)
+            await OpenSavedWorkspaceAsync(dialog.FolderName);
     }
 
     private void ResumeWorkspace(CompositionWorkspace workspace)
     {
+        if (!_demo)
+        {
+            StopAudition();
+            ClearLiveSelection();
+            ClearTemporaryFolder();
+        }
         _workspace = workspace;
         StudioSource source = workspace.RecordingPath is not string recording ? StudioSource.Scan
             : File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "bass.wav")) ? StudioSource.Mixed : StudioSource.Solo;

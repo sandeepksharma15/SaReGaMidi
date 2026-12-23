@@ -39,9 +39,9 @@ public partial class StudioWindow : Window
     private readonly ObservableCollection<string> _stageLabels = [];
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1.35) };
     private readonly MediaPlayer _audition = new();
-    private readonly string _workFolder;
+    private string _workFolder;
     private readonly bool _demo;
-    private readonly string _fixtureFolder;
+    private string? _temporaryFolder;
     private CompositionWorkspace? _workspace;
     private string? _auditionPath;
     private bool _busy;
@@ -50,12 +50,11 @@ public partial class StudioWindow : Window
 
     #region Constructors
 
-    internal StudioWindow(string workFolder, bool demo = true, StudioSource? start = null, CompositionWorkspace? workspace = null)
+    internal StudioWindow(string workFolder, bool demo = false)
     {
         _demo = demo;
         InitializeComponent();
         _workFolder = demo ? StudioFixtures.WorkFolder(workFolder) : workFolder;
-        _fixtureFolder = Path.Combine(_workFolder, $".import-fixtures-{Guid.NewGuid():N}");
         PagesList.ItemsSource = _pages;
         StageList.ItemsSource = _stageLabels;
         foreach (string stage in demo ? StudioFlow.Stages : _liveStages)
@@ -79,31 +78,28 @@ public partial class StudioWindow : Window
             StatusText.Text = $"Could not play the source audio. {args.ErrorException.Message}";
         };
         _audition.MediaEnded += (_, _) => _auditionPath = null;
-        Loaded += (_, _) =>
-        {
-            if (!_demo)
-            {
-                SwitchToLive();
-                if (workspace is not null)
-                {
-                    ResumeWorkspace(workspace);
-                    Dispatcher.BeginInvoke(OpenEditor);
-                }
-                else if (start == StudioSource.Scan)
-                    StartScan_Click(this, new RoutedEventArgs());
-                else if (start is not null)
-                    StartTrack_Click(this, new RoutedEventArgs());
-                else
-                    ShowScreen();
-            }
-            else
-                ShowScreen();
-        };
+        if (!_demo)
+            ConfigureLiveStudio();
+        Loaded += StudioWindow_Loaded;
     }
 
     #endregion
 
+    #region Properties
+
+    private string TemporaryFolder => _temporaryFolder ??= Path.Combine(_workFolder, $".import-fixtures-{Guid.NewGuid():N}");
+
+    #endregion
+
     #region Methods
+
+    private async void StudioWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= StudioWindow_Loaded;
+        ShowScreen();
+        if (!_demo)
+            await RestorePreviousWorkspaceAsync();
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -118,18 +114,25 @@ public partial class StudioWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _timer.Stop();
-        _audition.Close();
+        StopAudition();
         _liveJob?.Dispose();
+        ClearTemporaryFolder();
+        base.OnClosed(e);
+    }
+
+    private void ClearTemporaryFolder()
+    {
+        string? folder = _temporaryFolder;
+        _temporaryFolder = null;
         try
         {
-            if (Directory.Exists(_fixtureFolder))
-                Directory.Delete(_fixtureFolder, recursive: true);
+            if (folder is not null && Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Saved demo workspaces are independent of the temporary source samples.
+            // Committed workspaces have their own source files.
         }
-        base.OnClosed(e);
     }
 
     private void StartScan_Click(object sender, RoutedEventArgs e)
@@ -145,9 +148,9 @@ public partial class StudioWindow : Window
 
         try
         {
-            Directory.CreateDirectory(_fixtureFolder);
-            StudioPage first = StudioFixtures.CreatePage(_fixtureFolder, 1);
-            StudioPage second = StudioFixtures.CreatePage(_fixtureFolder, 2);
+            Directory.CreateDirectory(TemporaryFolder);
+            StudioPage first = StudioFixtures.CreatePage(TemporaryFolder, 1);
+            StudioPage second = StudioFixtures.CreatePage(TemporaryFolder, 2);
             _pages.Clear();
             _pages.Add(first);
             _pages.Add(second);
@@ -174,7 +177,10 @@ public partial class StudioWindow : Window
         StopAudition();
         _workspace = null;
         if (!_demo)
+        {
             ClearLiveSelection();
+            ClearTemporaryFolder();
+        }
         _flow.Start(source);
         StatusText.Text = string.Empty;
         ShowScreen();
@@ -311,6 +317,7 @@ public partial class StudioWindow : Window
             _workspace = await prepare();
             _flow.OpenScore(source);
             StatusText.Text = "Score ready.";
+            RememberWorkspace(_workspace);
         }
         catch (Exception error) when (IsLiveError(error))
         {
@@ -344,21 +351,25 @@ public partial class StudioWindow : Window
 
     private async void Resume_Click(object sender, RoutedEventArgs e)
     {
-        if (RecentList.SelectedItem is not WorkspaceListing item || _busy)
+        if (RecentList.SelectedItem is WorkspaceListing item)
+            await OpenSavedWorkspaceAsync(item.Folder);
+    }
+
+    private async Task OpenSavedWorkspaceAsync(string folder)
+    {
+        if (_busy || _liveCancellation is not null)
             return;
 
         _busy = true;
         IsEnabled = false;
         try
         {
-            _workspace = await Task.Run(() => CompositionWorkspace.Open(item.Folder));
-            StudioSource source = _workspace.RecordingPath is string recording
-                ? File.Exists(Path.Combine(Path.GetDirectoryName(recording)!, "bass.wav")) ? StudioSource.Mixed : StudioSource.Solo
-                : StudioSource.Scan;
-            _flow.ResumeScore(source);
+            CompositionWorkspace workspace = await Task.Run(() => CompositionWorkspace.Open(folder));
+            ResumeWorkspace(workspace);
             StatusText.Text = "Saved score reopened.";
+            RememberWorkspace(workspace);
         }
-        catch (Exception error) when (IsWorkspaceError(error))
+        catch (Exception error) when (IsLiveError(error))
         {
             StatusText.Text = $"Could not reopen the score. {error.Message}";
             return;
@@ -368,7 +379,6 @@ public partial class StudioWindow : Window
             IsEnabled = true;
             _busy = false;
         }
-        ShowScreen();
         OpenEditor();
     }
 
@@ -390,8 +400,8 @@ public partial class StudioWindow : Window
 
     private string GetAudioPath(string sample)
     {
-        Directory.CreateDirectory(_fixtureFolder);
-        string path = Path.Combine(_fixtureFolder, $"{sample}.wav");
+        Directory.CreateDirectory(TemporaryFolder);
+        string path = Path.Combine(TemporaryFolder, $"{sample}.wav");
         if (!File.Exists(path))
         {
             string temporary = path + ".tmp";
@@ -485,6 +495,7 @@ public partial class StudioWindow : Window
 
         SourceNav.IsEnabled = (_demo || _liveCancellation is null) && (_flow.CanVisit(StudioScreen.ScanIntake) || _flow.CanVisit(StudioScreen.TrackIntake));
         WorkspaceNav.IsEnabled = _demo || _liveCancellation is null;
+        LiveAppActions.IsEnabled = _liveCancellation is null;
         AnalysisNav.IsEnabled = _flow.CanVisit(StudioScreen.Processing);
         ScoreNav.IsEnabled = ArtifactsNav.IsEnabled = _flow.ScoreReady;
         Breadcrumb.Text = "Studio / " + (_flow.Screen switch
@@ -534,7 +545,12 @@ public partial class StudioWindow : Window
                     LeadBox.SelectedIndex = 0;
                 OpeningBox.Focus();
                 break;
-            case StudioScreen.Score: ScoreTitle.Text = ScoreTitleText(); OpenScoreButton.Focus(); break;
+            case StudioScreen.Score:
+                ScoreTitle.Text = ScoreTitleText();
+                ScoreSource.Text = _workspace?.RecordingName ?? (_workspace?.Pages.Count is int pages
+                    ? $"{pages} scanned {(pages == 1 ? "page" : "pages")}" : string.Empty);
+                OpenScoreButton.Focus();
+                break;
             case StudioScreen.Artifacts: RefreshArtifacts(); BackToScoreButton.Focus(); break;
         }
         StudioScroll.ScrollToHome();

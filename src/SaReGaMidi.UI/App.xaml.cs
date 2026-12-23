@@ -25,6 +25,8 @@ public partial class App : Application
 
         ApplyTheme(Settings.Theme);
         base.OnStartup(e);
+        MainWindow = new StudioWindow(Settings.WorkFolder) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        MainWindow.Show();
     }
 
     internal void UpdateSettings(WorkspaceSettings settings)
@@ -36,8 +38,12 @@ public partial class App : Application
 
     internal void RememberWorkspace(string folderPath)
     {
-        Settings = Settings with { PreviousWorkspace = folderPath };
-        Settings.Save(WorkspaceSettings.SettingsPath);
+        if (string.Equals(Settings.PreviousWorkspace, folderPath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        WorkspaceSettings settings = Settings with { PreviousWorkspace = folderPath };
+        settings.Save(WorkspaceSettings.SettingsPath);
+        Settings = settings;
     }
 
     private void ApplyTheme(AppTheme theme)

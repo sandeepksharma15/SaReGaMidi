@@ -8,7 +8,7 @@ Import scans, generate an offline draft, and review the editable Devanagari scor
 
 [Download the Windows x64 alpha](https://github.com/sandeepksharma15/SaReGaMidi/releases) for the self-contained ZIP, checksum and release notes.
 
-## Run the shell
+## Run SaReGaMidi
 
 On Windows with the .NET 11 SDK and Git LFS installed, run these commands from the repository root.
 
@@ -19,9 +19,13 @@ dotnet build SaReGaMidi.slnx
 dotnet run --project src/SaReGaMidi.UI
 ```
 
-## Explore the composition studio demo
+## Composition studio
 
-Choose **Studio demo** from the WPF toolbar. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
+SaReGaMidi opens directly to the Studio. Use **Workspace** to import pages, import a recording, or resume a recent composition. The sidebar takes you between the current source, analysis, score, and generated files as each becomes available. **Settings** controls the work folder, theme, and whether the last real workspace reopens at launch.
+
+### Explore the Studio demo
+
+Choose **Studio demo** from the sidebar. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
 
 - **Scans**: select a page, change its reading order or rotate it, then build the example OCR draft and open the shared score editor.
 - **Recording**: choose Mixed or Solo, start processing, and try Pause, Resume or Cancel and Retry. The mixed route unlocks the four stem auditions. Solo bypasses separation.
@@ -55,7 +59,7 @@ Git LFS downloads the four HT-Demucs models from this repository to `src/SaReGaM
 2. Review the page order and rotate or remove pages as needed. Set the title and taal.
 3. Select **Build OCR draft** to save the scans and the draft together. If recognition needs manual work, use **Open for manual entry** to save the pages and open the editor. The original files stay in their original locations.
 
-Each import gets its own work folder with numbered scans in `source`, a `composition.json` page manifest, and an `artifacts` folder for later output. Choose **Open work folder** from source review to see the saved files.
+Each import gets its own work folder with numbered scans in `source`, a `composition.json` page manifest, and an `artifacts` folder for later output. Choose **Open work folder** from the **Score** screen to see the saved files.
 
 Use **Settings** to choose Light or Dark and set the work folder for future imports, and choose whether to reopen the previous workspace (default) or start blank. By default, imports go under `%LOCALAPPDATA%\SaReGaMidi\Work`. Existing composition folders stay where they were created.
 
@@ -63,15 +67,15 @@ The studio can reopen an existing composition from **Recent workspaces** or by b
 
 ## Transcribe a composition
 
-From source review, select **Transcribe**. The **Notation** tab shows Devanagari swaras above the lyrics with vibhaag marks. Select a maatra to edit it using the swara palette and live preview. Select a swara to add khatka, kan swar or meend to the next swara. The grouping curve applies to the whole maatra. Use **S Lyric continuation** to insert an extender in the lyric row. Set the first maatra of each section's **Start beat** relative to sam. The **Details** tab is available for table editing.
+From **Score**, select **Open score editor**. The **Notation** tab shows Devanagari swaras above the lyrics with vibhaag marks. Select a maatra to edit it using the swara palette and live preview. Select a swara to add khatka, kan swar or meend to the next swara. The grouping curve applies to the whole maatra. Use **S Lyric continuation** to insert an extender in the lyric row. Set the first maatra of each section's **Start beat** relative to sam. The **Details** tab is available for table editing.
 
-For the three original Ranjish Hi Sahi scans in reading order, **Load Ranjish Hi Sahi draft** brings in the printed sthayi and antara as a draft. Review the notes and cues against the book. **Save score** stores the transcription as `score.json` in the workspace. Open **Transcribe** again to resume editing.
+For the three original Ranjish Hi Sahi scans in reading order, **Load Ranjish Hi Sahi draft** brings in the printed sthayi and antara as a draft. Review the notes and cues against the book. **Save score** stores the transcription as `score.json` in the workspace. Open the score editor again to resume editing.
 
 ### Generate a draft from scans
 
 Draft generation runs offline inside SaReGaMidi using [TesseractOCR 5.5.4](https://www.nuget.org/packages/TesseractOCR/5.5.4) by Charles Weld and Kees van Spelde. Build and publish include the native libraries and the [Hindi model from tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast/blob/main/hin.traineddata). Windows requires the matching [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Clear any existing `SAREGAMIDI_TESSERACT` user environment variable and restart the app to use the bundled engine.
 
-Open **Transcribe** in a new workspace, choose the taal, and select **Generate draft**. The draft opens beside the original scans. The prototype reads layouts with visible vibhaag dividers and equal-length divisions, such as Dadra. Review the flagged layout, swaras, lyrics, and any missing pages before selecting **Save score**. Complex ornaments, unequal subdivisions, and repeat paths require musical review.
+For a manual scan workspace, open the score editor, choose the taal, and select **Generate draft**. The draft opens beside the original scans. The prototype reads layouts with visible vibhaag dividers and equal-length divisions, such as Dadra. Review the flagged layout, swaras, lyrics, and any missing pages before selecting **Save score**. Complex ornaments, unequal subdivisions, and repeat paths require musical review.
 
 ### Test recognition
 

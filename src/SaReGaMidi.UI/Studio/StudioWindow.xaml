@@ -23,16 +23,23 @@
     <DockPanel>
         <Border DockPanel.Dock="Left" Width="168" Background="{DynamicResource CardBrush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="14">
-            <StackPanel>
-                <TextBlock Text="SaReGaMidi" FontSize="20" FontWeight="SemiBold" Margin="4,5,0,24" />
-                <Button x:Name="WorkspaceNav" Content="_Workspace" Style="{StaticResource NavButton}" Click="Workspace_Click" />
-                <Button x:Name="SourceNav" Content="_Source" Style="{StaticResource NavButton}" Click="Source_Click" />
-                <Button x:Name="AnalysisNav" Content="A_nalysis" Style="{StaticResource NavButton}" Click="Analysis_Click" />
-                <Button x:Name="ScoreNav" Content="Sc_ore" Style="{StaticResource NavButton}" Click="Score_Click" />
-                <Button x:Name="ArtifactsNav" Content="Arti_facts" Style="{StaticResource NavButton}" Click="Artifacts_Click" />
-                <Separator Margin="0,15" />
-                <Button x:Name="ExitStudioButton" Content="_Exit demo" Style="{StaticResource ActionButton}" Click="Exit_Click" />
-            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="SaReGaMidi" FontSize="20" FontWeight="SemiBold" Margin="4,5,0,24" />
+                    <Button x:Name="WorkspaceNav" Content="_Workspace" Style="{StaticResource NavButton}" Click="Workspace_Click" />
+                    <Button x:Name="SourceNav" Content="_Source" Style="{StaticResource NavButton}" Click="Source_Click" />
+                    <Button x:Name="AnalysisNav" Content="A_nalysis" Style="{StaticResource NavButton}" Click="Analysis_Click" />
+                    <Button x:Name="ScoreNav" Content="Sc_ore" Style="{StaticResource NavButton}" Click="Score_Click" />
+                    <Button x:Name="ArtifactsNav" Content="Arti_facts" Style="{StaticResource NavButton}" Click="Artifacts_Click" />
+                    <Separator Margin="0,15" />
+                    <StackPanel x:Name="LiveAppActions" Visibility="Collapsed">
+                        <Button Content="_Settings" Style="{StaticResource NavButton}" Click="Settings_Click" />
+                        <Button Content="A_bout" Style="{StaticResource NavButton}" Click="About_Click" />
+                        <Button Content="Studio _demo" Style="{StaticResource NavButton}" Click="StudioDemo_Click" />
+                    </StackPanel>
+                    <Button x:Name="ExitStudioButton" Content="_Exit demo" Style="{StaticResource ActionButton}" Click="Exit_Click" />
+                </StackPanel>
+            </ScrollViewer>
         </Border>
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
                 Padding="22,12">
@@ -78,8 +85,18 @@
                     <Border Style="{StaticResource Card}" Padding="14" Margin="0,14,0,0">
                         <StackPanel>
                             <TextBlock x:Name="RecentHeading" Text="Recent demo workspaces" Style="{StaticResource PanelHeading}" />
-                            <ListBox x:Name="RecentList" DisplayMemberPath="Title" MaxHeight="155" MinHeight="0"
-                                     SelectionChanged="Recent_Changed" AutomationProperties.Name="Recent demo workspaces" />
+                            <ListBox x:Name="RecentList" MaxHeight="190" MinHeight="0"
+                                     SelectionChanged="Recent_Changed" AutomationProperties.Name="Recent workspaces"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,3">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Description}" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                             <Button x:Name="BrowseWorkspaceButton" Content="_Browse for workspace" Visibility="Collapsed"
                                     Style="{StaticResource ActionButton}" Click="BrowseWorkspace_Click" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <Button x:Name="ResumeButton" Content="R_esume score" Click="Resume_Click" IsEnabled="False"
@@ -98,7 +115,7 @@
                             <StackPanel>
                                 <TextBlock Text="Reading order" Style="{StaticResource PanelHeading}" />
                                 <ListBox x:Name="PagesList" DisplayMemberPath="Label" SelectionChanged="Page_Changed"
-                                         AutomationProperties.Name="Demo scan reading order" MinHeight="80" />
+                                         AutomationProperties.Name="Scan reading order" MinHeight="80" />
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button x:Name="MoveUpButton" Content="Move _up" Click="MoveUp_Click" Style="{StaticResource ActionButton}" />
                                     <Button x:Name="MoveDownButton" Content="Move _down" Click="MoveDown_Click"
@@ -110,7 +127,7 @@
                         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="PageHeading" Style="{StaticResource PanelHeading}" />
-                                <Image x:Name="PagePreview" Stretch="Uniform" MaxHeight="330" AutomationProperties.Name="Selected demo notation page" />
+                                <Image x:Name="PagePreview" Stretch="Uniform" MaxHeight="330" AutomationProperties.Name="Selected notation page" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -271,11 +288,11 @@
 
                 <StackPanel x:Name="ScorePanel" Visibility="Collapsed">
                     <TextBlock x:Name="ScoreTitle" Style="{StaticResource StudioHeading}" />
-                    <TextBlock Text="Open the shared score editor to review the source, edit a phrase, and generate MIDI or PDF."
-                               TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,12" />
+                    <TextBlock x:Name="ScoreSource" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,12" />
                     <WrapPanel>
                         <Button x:Name="OpenScoreButton" Content="Open score _editor" Click="OpenScore_Click" Style="{StaticResource PrimaryButton}" />
                         <Button Content="View ar_tifacts" Click="Artifacts_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0" />
+                        <Button Content="Open _work folder" Click="OpenWorkFolder_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0" />
                     </WrapPanel>
                 </StackPanel>
 
