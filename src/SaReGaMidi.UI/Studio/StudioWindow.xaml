@@ -311,22 +311,59 @@
                     </DockPanel>
                 </StackPanel>
 
-                <StackPanel x:Name="ProcessingPanel" Visibility="Collapsed">
-                    <TextBlock Text="Processing desk" Style="{StaticResource StudioHeading}" />
+                <StackPanel x:Name="ProcessingPanel" Visibility="Collapsed" MaxWidth="1320">
+                    <TextBlock Text="Processing desk" Style="{StaticResource StudioHero}" />
+                    <TextBlock x:Name="WizardIntroduction" Text="Review each result before continuing to the next step."
+                               Style="{StaticResource MutedText}" Visibility="Collapsed" Margin="0,0,0,10" />
                     <Grid Margin="0,8,0,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1.05*" MaxWidth="300" /><ColumnDefinition Width="14" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Card}" Padding="12">
-                            <ListBox x:Name="StageList" SelectionChanged="Stage_Changed" AutomationProperties.Name="Processing stages" />
+                            <ListBox x:Name="StageList" Style="{StaticResource PageListStyle}" SelectionChanged="Stage_Changed"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Processing stages">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Card}" Padding="14">
                             <StackPanel>
+                                <TextBlock x:Name="WizardStepPosition" Style="{StaticResource MutedText}" Visibility="Collapsed" Margin="0,0,0,6" />
                                 <TextBlock x:Name="StageTitle" Style="{StaticResource PanelHeading}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="StageDetail" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
                                 <Viewbox x:Name="ProcessGraph" Height="85" Stretch="Fill" Margin="0,12,0,10">
                                     <Polyline x:Name="StageWave" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" />
                                 </Viewbox>
-                                <ProgressBar x:Name="StageProgress" Height="6" AutomationProperties.Name="Stages completed" />
+                                <ProgressBar x:Name="StageProgress" Height="6" Margin="0,10,0,0" Foreground="{DynamicResource AccentBrush}"
+                                             AutomationProperties.Name="Stages completed" />
                                 <TextBlock x:Name="ProgressText" Margin="0,6,0,12" AutomationProperties.LiveSetting="Polite" />
+                                <StackPanel x:Name="WizardPreparation" Visibility="Collapsed">
+                                    <TextBlock x:Name="WizardPreparationFormat" Style="{StaticResource MutedText}" Margin="0,0,0,10" />
+                                    <local:RecordingPreview x:Name="WizardOriginal" PlotHeight="84" AutomationProperties.Name="Original recording preview" />
+                                </StackPanel>
+                                <StackPanel x:Name="WizardStemPreviews" Visibility="Collapsed">
+                                    <StackPanel x:Name="WizardVocals" Visibility="Collapsed" Margin="0,0,0,12">
+                                        <TextBlock Text="Vocals" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <local:RecordingPreview x:Name="WizardVocalPreview" PlotHeight="40" AutomationProperties.Name="Vocals preview" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="WizardDrums" Visibility="Collapsed" Margin="0,0,0,12">
+                                        <TextBlock Text="Drums" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <local:RecordingPreview x:Name="WizardDrumPreview" PlotHeight="40" AutomationProperties.Name="Drums preview" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="WizardBass" Visibility="Collapsed" Margin="0,0,0,12">
+                                        <TextBlock Text="Bass" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <local:RecordingPreview x:Name="WizardBassPreview" PlotHeight="40" AutomationProperties.Name="Bass preview" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="WizardOther" Visibility="Collapsed" Margin="0,0,0,12">
+                                        <TextBlock Text="Other instruments" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <local:RecordingPreview x:Name="WizardOtherPreview" PlotHeight="40" AutomationProperties.Name="Other instruments preview" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel x:Name="WizardLeadControls" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <Label Content="Melody _lead" Target="{Binding ElementName=WizardLeadBox}" Padding="0,0,0,4" />
+                                    <ComboBox x:Name="WizardLeadBox" Width="230" MaxWidth="230" HorizontalAlignment="Left" />
+                                </StackPanel>
                                 <WrapPanel x:Name="StemButtons">
                                     <Button Content="_Vocals" x:Name="VocalsAudition" Tag="vocals" Click="Audition_Click" Style="{StaticResource ActionButton}" />
                                     <Button Content="_Drums" x:Name="DrumsAudition" Tag="drums" Click="Audition_Click" Style="{StaticResource ActionButton}" />
@@ -340,6 +377,7 @@
                         <Button x:Name="PauseButton" Content="_Pause" Click="Pause_Click" Style="{StaticResource ActionButton}" Margin="0,0,6,0" />
                         <Button x:Name="CancelButton" Content="_Cancel processing" Click="Cancel_Click" Style="{StaticResource ActionButton}" Margin="0,0,6,0" />
                         <Button x:Name="ReviewButton" Content="_Review musical map" Click="Review_Click" Style="{StaticResource PrimaryButton}" />
+                        <Button x:Name="ContinueWizardButton" Content="_Continue" Click="ContinueWizard_Click" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" />
                     </WrapPanel>
                 </StackPanel>
 
@@ -429,8 +467,10 @@
                     </Grid>
                     <TextBlock x:Name="ActualReviewSummary" Visibility="Collapsed" TextWrapping="Wrap"
                                Style="{StaticResource MutedText}" Margin="0,12,0,0" />
-                    <Button x:Name="BuildScoreButton" Content="_Build composition" Click="BuildScore_Click" Style="{StaticResource PrimaryButton}"
-                            HorizontalAlignment="Right" Margin="0,14,0,0" />
+                    <WrapPanel HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button x:Name="BackToWizardButton" Content="Back to _processing desk" Click="BackToWizard_Click" Visibility="Collapsed" Margin="0,0,8,0" />
+                        <Button x:Name="BuildScoreButton" Content="_Build composition" Click="BuildScore_Click" Style="{StaticResource PrimaryButton}" />
+                    </WrapPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="ScorePanel" Visibility="Collapsed">

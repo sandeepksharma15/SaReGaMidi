@@ -31,14 +31,24 @@ public sealed class RecordingAnalysisJobTests
 
         try
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => job.RunAsync(new Progress<RecordingProgress>(), token));
+            Progress<RecordingProgress> progress = new();
+            await job.PrepareAsync(progress, token);
+            Assert.Equal(original, await File.ReadAllBytesAsync(job.CachedSource, token));
+            Assert.Empty(calls);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => job.AnalyzePreparedAsync(RecordingLead.Other, progress, token));
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => job.SeparateAsync(progress, token));
             Assert.True(File.Exists(job.StemPath(RecordingStem.Drums)));
             Assert.False(File.Exists(job.StemPath(RecordingStem.Bass)));
             Assert.False(Directory.Exists(work));
 
-            CompositionScore draft = await job.RunAsync(new Progress<RecordingProgress>(), token);
+            await job.SeparateAsync(progress, token);
             Assert.Equal(1, calls[RecordingStem.Drums]);
             Assert.Equal(2, calls[RecordingStem.Bass]);
+            Assert.Equal(1, decodes);
+
+            CompositionScore draft = await job.AnalyzePreparedAsync(RecordingLead.Other, progress, token);
+            Assert.Equal(RecordingLead.Other, draft.LeadEvidence?.Source);
             Assert.Equal(2, decodes);
             Assert.NotEqual(job.CachedSource, job.StemPath(RecordingStem.Drums));
 

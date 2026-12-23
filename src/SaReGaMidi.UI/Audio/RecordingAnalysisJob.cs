@@ -27,6 +27,8 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     private readonly RecordingSeparator _separate = separator ?? DemucsSeparation.Extract;
     private float[]? _pulse;
     private float[]? _stereo;
+    private bool _separated;
+    private RecordingLead? _analysisLead;
     private CompositionScore? _draft;
     private CompositionScore? _originalDraft;
     private (int Sa, double Cents)? _droneReference;
@@ -78,16 +80,72 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
 
     internal async Task<CompositionScore> RunAsync(IProgress<RecordingProgress> progress, CancellationToken cancellationToken)
     {
+        await PrepareAsync(progress, cancellationToken).ConfigureAwait(false);
+        await SeparateAsync(progress, cancellationToken).ConfigureAwait(false);
+        return await AnalyzePreparedAsync(IsMixed ? RecordingLead.Vocals : RecordingLead.Original, progress, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    internal async Task PrepareAsync(IProgress<RecordingProgress> progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(CachedSource)!);
         progress.Report(new RecordingProgress(0, "Preparing a local copy of the recording."));
         if (!File.Exists(CachedSource))
             await CopyAtomicAsync(input, CachedSource, cancellationToken).ConfigureAwait(false);
-
-        return await Task.Run(() => Analyze(progress, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    private CompositionScore Analyze(IProgress<RecordingProgress> progress, CancellationToken token)
+    internal Task SeparateAsync(IProgress<RecordingProgress> progress, CancellationToken token)
+        => Task.Run(() => Separate(progress, token), token);
+
+    private void Separate(IProgress<RecordingProgress> progress, CancellationToken token)
     {
+        RequirePrepared();
+        if (modelFolder is null || _separated)
+            return;
+
+        _stereo ??= _decode(CachedSource, DemucsSeparation.SampleRate, 2, 10, token);
+        int number = 0;
+        foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+        {
+            _resume.Wait(token);
+            string path = StemPath(stem);
+            string name = DemucsSeparation.StemName(stem);
+            number++;
+            if (!File.Exists(path))
+            {
+                int stemNumber = number;
+                progress.Report(new RecordingProgress(1, $"Stem {stemNumber} of 4 · {name}"));
+                float[] samples = _separate(_stereo, DemucsSeparation.ModelPath(modelFolder, stem), stem, token,
+                    (done, total) => progress.Report(new RecordingProgress(1, $"Stem {stemNumber} of 4 · {name} · {done} of {total} windows")),
+                    () => _resume.Wait(token));
+                RecordingAudio.WriteStem(path, samples, token);
+            }
+
+            progress.Report(new RecordingProgress(1, $"{number} of 4 stems saved locally.", stem));
+        }
+
+        _stereo = null;
+        _separated = true;
+    }
+
+    internal Task<CompositionScore> AnalyzePreparedAsync(RecordingLead lead, IProgress<RecordingProgress> progress, CancellationToken token)
+        => Task.Run(() => Analyze(lead, progress, token), token);
+
+    private CompositionScore Analyze(RecordingLead lead, IProgress<RecordingProgress> progress, CancellationToken token)
+    {
+        RequirePrepared();
+        if (IsMixed && !_separated)
+            throw new InvalidOperationException("Complete source separation before starting musical analysis.");
+        if (!Enum.IsDefined(lead) || !IsMixed && lead != RecordingLead.Original)
+            throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead));
+
+        if (_analysisLead != lead)
+        {
+            _analysisLead = lead;
+            _originalDraft = _draft = null;
+            _droneReference = null;
+        }
         if (_draft is not null)
             return _draft;
 
@@ -95,38 +153,17 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         _pulse ??= _decode(CachedSource, RecordingTranscription.SampleRate, 1, limit, token);
         Dictionary<RecordingStem, float[]>? parts = null;
         float[] melody = _pulse;
-        if (modelFolder is not null)
+        if (IsMixed)
         {
-            _stereo ??= _decode(CachedSource, DemucsSeparation.SampleRate, 2, limit, token);
-            int number = 0;
-            foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
-            {
-                _resume.Wait(token);
-                string path = StemPath(stem);
-                string name = DemucsSeparation.StemName(stem);
-                number++;
-                if (!File.Exists(path))
-                {
-                    int stemNumber = number;
-                    progress.Report(new RecordingProgress(1, $"Stem {stemNumber} of 4 · {name}"));
-                    float[] samples = _separate(_stereo, DemucsSeparation.ModelPath(modelFolder, stem), stem, token,
-                        (done, total) => progress.Report(new RecordingProgress(1, $"Stem {stemNumber} of 4 · {name} · {done} of {total} windows")),
-                        () => _resume.Wait(token));
-                    RecordingAudio.WriteStem(path, samples, token);
-                }
-
-                progress.Report(new RecordingProgress(1, $"{number} of 4 stems saved locally.", stem));
-            }
-
-            _resume.Wait(token);
             progress.Report(new RecordingProgress(2, "Reading completed stems and building the musical draft."));
             parts = [];
             foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             {
                 float[] samples = _decode(StemPath(stem), RecordingTranscription.SampleRate, 1, limit, token);
-                if (stem == RecordingStem.Vocals)
+                if (lead == RecordingLead.Vocals && stem == RecordingStem.Vocals
+                    || lead == RecordingLead.Other && stem == RecordingStem.Other)
                     melody = samples;
-                else
+                if (stem != RecordingStem.Vocals)
                     parts.Add(stem, samples);
             }
         }
@@ -138,7 +175,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         if (_originalDraft is null)
         {
             CompositionScore transcription = RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
-                IsMixed ? _pulse : null, parts, IsMixed ? RecordingLead.Vocals : RecordingLead.Original);
+                IsMixed ? _pulse : null, parts, lead);
             progress.Report(new RecordingProgress(2, "Checking local percussion for taal and meter."));
             _originalDraft = RecordingRhythmAnalysis.Analyze(transcription, parts?[RecordingStem.Drums] ?? _pulse,
                 parts is null ? RhythmEvidenceSource.Original : RhythmEvidenceSource.Drums, token);
@@ -147,9 +184,14 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         _draft = parts is not null && draft.LeadEvidence?.SuggestedSa is not null
             ? ReviewDrone(draft, split: true, token, parts[RecordingStem.Bass])
             : draft;
-        _stereo = null;
         _pulse = null;
         return _draft;
+    }
+
+    private void RequirePrepared()
+    {
+        if (!File.Exists(CachedSource))
+            throw new InvalidOperationException("Prepare a local copy of the recording first.");
     }
 
     internal Task<CompositionScore> ReviewDroneAsync(CompositionScore score, bool split, CancellationToken token)

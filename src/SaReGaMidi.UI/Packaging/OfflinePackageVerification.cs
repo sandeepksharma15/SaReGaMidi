@@ -86,6 +86,10 @@ internal static class OfflinePackageVerification
                     "The mixed MIDI has the wrong number of stem tracks.");
             }
             checks.Add(new Check("All four local ONNX model inferences and mixed MIDI", step.Elapsed.TotalSeconds));
+
+            step.Restart();
+            await VerifyRecordingWizardAsync(files.Folder, source);
+            checks.Add(new Check("Recording wizard checkpoints, four stem waveforms and selected lead", step.Elapsed.TotalSeconds));
         }
         catch (Exception error)
         {
@@ -185,6 +189,48 @@ internal static class OfflinePackageVerification
     private static async Task<CompositionScore> LoadScoreAsync(CompositionWorkspace workspace)
         => await new ScoreFile(workspace.FolderPath, workspace.Pages.Count).LoadAsync()
             ?? throw new InvalidDataException("The saved fixture score could not be reopened.");
+
+    private static async Task VerifyRecordingWizardAsync(string workFolder, string source)
+    {
+        StudioWindow studio = new(Path.Combine(workFolder, "wizard"));
+        try
+        {
+            await studio.LoadRecordingAsync(source);
+            Require(studio.StartProcessingButton.IsEnabled, "The recording did not pass wizard preflight.");
+            studio.StartProcessingButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(studio.StageTitle.Text == "Import & preparation" && studio.StageProgress.Value == 0,
+                "The wizard did not wait at preparation.");
+
+            await studio.ContinueRecordingWizardAsync();
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.StageTitle.Text == "Source separation" && studio.StageProgress.Value == 1
+                && studio.WizardVocals.Visibility == Visibility.Collapsed, "Separation started before the second checkpoint was approved.");
+
+            await studio.ContinueRecordingWizardAsync();
+            RecordingPreview[] stems = [studio.WizardVocalPreview, studio.WizardDrumPreview, studio.WizardBassPreview, studio.WizardOtherPreview];
+            Stopwatch loading = Stopwatch.StartNew();
+            while (stems.Any(player => player.Plot.Peaks is null) && loading.Elapsed < TimeSpan.FromSeconds(15))
+                await Task.Delay(50);
+            Require(stems.All(player => player.PlayButton.IsEnabled && player.Plot.Peaks is { Length: 600 })
+                && studio.StageProgress.Value == 2 && studio.WizardLeadControls.Visibility == Visibility.Visible,
+                "The stem waveforms or the pre-analysis lead choice are missing.");
+
+            studio.WizardLeadBox.SelectedIndex = 1;
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.StageTitle.Text == "Tempo, Sa & melody" && studio.StageProgress.Value == 2,
+                "Analysis started before the user approved it.");
+            await studio.ContinueRecordingWizardAsync();
+            await studio.ContinueRecordingWizardAsync();
+            await studio.ContinueRecordingWizardAsync();
+            Require(studio.ReviewPanel.Visibility == Visibility.Visible
+                && studio.LeadBox.SelectedItem is RecordingLeadOption { Source: RecordingLead.Other },
+                "Musical review did not use the lead chosen in the wizard.");
+        }
+        finally
+        {
+            studio.Close();
+        }
+    }
 
     private static MidiFile ExportMidi(CompositionWorkspace workspace, CompositionScore score)
     {

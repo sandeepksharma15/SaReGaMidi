@@ -5,7 +5,8 @@
     <StackPanel>
         <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
             <Grid>
-                <local:WaveformView x:Name="Plot" Height="142" Background="{DynamicResource CanvasBrush}"
+                <local:WaveformView x:Name="Plot" Height="{Binding PlotHeight, RelativeSource={RelativeSource AncestorType=local:RecordingPreview}}"
+                                    Background="{DynamicResource CanvasBrush}"
                                     Foreground="{DynamicResource AccentBrush}" BorderBrush="{DynamicResource LineBrush}"
                                     MouseLeftButtonDown="SeekWaveform_Click" AutomationProperties.Name="Recording waveform" />
                 <TextBlock x:Name="PreviewMessage" Style="{StaticResource MutedText}" Margin="12"

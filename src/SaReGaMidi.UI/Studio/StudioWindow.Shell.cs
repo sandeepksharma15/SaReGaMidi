@@ -65,6 +65,7 @@ public partial class StudioWindow
     {
         StopAudition();
         SourcePreview.Stop();
+        StopWizardPreviews();
         App application = (App)Application.Current;
         SettingsWindow dialog = new(application) { Owner = this };
         if (dialog.ShowDialog() == true)

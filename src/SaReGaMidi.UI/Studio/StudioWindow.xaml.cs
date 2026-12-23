@@ -119,7 +119,8 @@ public partial class StudioWindow : Window
         _timer.Stop();
         StopAudition();
         SourcePreview.ClearSource();
-        _liveJob?.Dispose();
+        if (!_demo)
+            ResetRecordingWizard();
         ClearTemporaryFolder();
         base.OnClosed(e);
     }
@@ -196,12 +197,12 @@ public partial class StudioWindow : Window
         ShowScreen();
     }
 
-    private async void Process_Click(object sender, RoutedEventArgs e)
+    private void Process_Click(object sender, RoutedEventArgs e)
     {
         SourcePreview.Stop();
         if (!_demo)
         {
-            await StartLiveAnalysisAsync();
+            OpenRecordingWizard();
             return;
         }
 
@@ -214,11 +215,11 @@ public partial class StudioWindow : Window
         ShowScreen();
     }
 
-    private async void Pause_Click(object sender, RoutedEventArgs e)
+    private void Pause_Click(object sender, RoutedEventArgs e)
     {
         if (!_demo)
         {
-            await PauseOrRetryLiveAsync();
+            PauseOrResumeLiveSeparation();
             return;
         }
 
@@ -240,7 +241,12 @@ public partial class StudioWindow : Window
         UpdateTimer();
     }
 
-    private void Stage_Changed(object sender, SelectionChangedEventArgs e) => UpdateStageDetails();
+    private void Stage_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_demo && !_refreshingWizardLabels && StageList.SelectedIndex >= 0)
+            StopWizardPreviews();
+        UpdateStageDetails();
+    }
 
     private void Page_Changed(object sender, SelectionChangedEventArgs e) => UpdatePagePreview();
 
@@ -495,7 +501,7 @@ public partial class StudioWindow : Window
         => Navigate(_flow.Source == StudioSource.Scan ? StudioScreen.ScanIntake : StudioScreen.TrackIntake);
 
     private void Analysis_Click(object sender, RoutedEventArgs e)
-        => Navigate(_flow.CanVisit(StudioScreen.MusicalReview) ? StudioScreen.MusicalReview : StudioScreen.Processing);
+        => Navigate(_demo && _flow.CanVisit(StudioScreen.MusicalReview) ? StudioScreen.MusicalReview : StudioScreen.Processing);
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
@@ -506,6 +512,8 @@ public partial class StudioWindow : Window
         StopAudition();
         if (screen != StudioScreen.TrackIntake)
             SourcePreview.Stop();
+        if (screen != StudioScreen.Processing)
+            StopWizardPreviews();
         _flow.Visit(screen);
         ShowScreen();
     }

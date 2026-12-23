@@ -14,6 +14,17 @@ namespace SaReGaMidi.UI;
 
 public partial class RecordingPreview : UserControl
 {
+    public static readonly DependencyProperty PlotHeightProperty = DependencyProperty.Register(nameof(PlotHeight),
+        typeof(double), typeof(RecordingPreview), new PropertyMetadata(142d));
+
+    public double PlotHeight
+    {
+        get => (double)GetValue(PlotHeightProperty);
+        set => SetValue(PlotHeightProperty, value);
+    }
+
+    internal event EventHandler? PlaybackStarting;
+
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private CancellationTokenSource? _waveformLoad;
     private MediaPlayer? _player;
@@ -91,6 +102,27 @@ public partial class RecordingPreview : UserControl
         SetPosition(0);
     }
 
+    internal void Pause()
+    {
+        if (!_playing)
+            return;
+
+        try
+        {
+            if (_opened && _player is not null)
+            {
+                _player.Pause();
+                SetPosition(_player.Position.TotalSeconds);
+            }
+            _clock.Stop();
+            SetPlaying(false);
+        }
+        catch (Exception error) when (IsAudioError(error))
+        {
+            PlaybackFailed(error);
+        }
+    }
+
     private void PlayPause_Click(object sender, RoutedEventArgs e)
     {
         if (_path is null || _duration <= TimeSpan.Zero)
@@ -100,16 +132,14 @@ public partial class RecordingPreview : UserControl
         {
             if (_playing)
             {
-                if (_opened)
-                    _player?.Pause();
-                _clock.Stop();
-                SetPlaying(false);
+                Pause();
                 return;
             }
 
             if (PositionSlider.Value >= _duration.TotalSeconds)
                 SetPosition(0);
 
+            PlaybackStarting?.Invoke(this, EventArgs.Empty);
             SetPlaying(true);
             if (_player is null)
             {

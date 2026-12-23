@@ -16,17 +16,13 @@ namespace SaReGaMidi.UI;
 
 public partial class StudioWindow
 {
-    private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, pitch & parts"];
     private readonly HashSet<RecordingStem> _readyStems = [];
     private readonly SaReferencePlayback _reviewSaTone = new();
     private CancellationTokenSource? _liveCancellation;
     private RecordingAnalysisJob? _liveJob;
-    private RecordingProgress? _liveProgress;
     private RecordingInput? _trackInfo;
     private CompositionScore? _liveDraft;
     private string? _trackPath;
-    private bool _livePaused;
-    private bool _liveFailed;
 
     private void ConfigureLiveStudio()
     {
@@ -48,20 +44,16 @@ public partial class StudioWindow
         Grid.SetColumnSpan(LeadReviewCard, 3);
         LeadBox.DisplayMemberPath = nameof(RecordingLeadOption.Label);
         ActualRegions.Visibility = ActualReviewSummary.Visibility = LiveRhythmReview.Visibility = Visibility.Visible;
+        ConfigureRecordingWizard();
         UpdateLiveIntake();
     }
 
     private void ClearLiveSelection()
     {
         SourcePreview.ClearSource();
-        _liveJob?.Dispose();
-        _liveJob = null;
-        _liveDraft = null;
-        _liveProgress = null;
-        _readyStems.Clear();
+        ResetRecordingWizard();
         _trackPath = null;
         _trackInfo = null;
-        _livePaused = _liveFailed = false;
         UpdateLiveIntake();
     }
 
@@ -206,7 +198,13 @@ public partial class StudioWindow
             Title = "Choose a local recording",
             Filter = "Audio recordings|*.wav;*.mp3;*.m4a;*.aac;*.flac;*.wma|All files|*.*"
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(this) == true)
+            await LoadRecordingAsync(dialog.FileName);
+    }
+
+    internal async Task LoadRecordingAsync(string path)
+    {
+        if (_busy || _liveCancellation is not null)
             return;
 
         StopAudition();
@@ -215,12 +213,12 @@ public partial class StudioWindow
         _flow.Start(StudioSource.Mixed);
         _busy = true;
         IsEnabled = false;
-        TrackName.Text = Path.GetFileName(dialog.FileName);
+        TrackName.Text = Path.GetFileName(path);
         TrackDetails.Text = "Checking local decoding support…";
         try
         {
-            _trackInfo = await Task.Run(() => RecordingAnalysisJob.Inspect(dialog.FileName));
-            _trackPath = dialog.FileName;
+            _trackInfo = await Task.Run(() => RecordingAnalysisJob.Inspect(path));
+            _trackPath = path;
             _ = SourcePreview.SetSourceAsync(_trackPath, _trackInfo.Duration);
             StatusText.Text = string.Empty;
         }
@@ -233,6 +231,7 @@ public partial class StudioWindow
             _busy = false;
             IsEnabled = true;
             UpdateLiveIntake();
+            ShowScreen();
         }
     }
 
@@ -306,155 +305,6 @@ public partial class StudioWindow
             _ => $"{info.Channels} channels"
         };
         return $"{channels} · {info.SampleRate / 1000d:0.#} kHz · {RecordingPreview.FormatTime(info.Duration)}";
-    }
-
-    private async Task StartLiveAnalysisAsync()
-    {
-        if (_liveCancellation is not null || _trackPath is null || !UpdateLiveIntake())
-            return;
-
-        StudioSource source = SoloChoice.IsChecked == true ? StudioSource.Solo : StudioSource.Mixed;
-        if (_liveJob is not null && _flow.Source != source)
-        {
-            _liveJob.Dispose();
-            _liveJob = null;
-            _liveDraft = null;
-            _liveProgress = null;
-            _readyStems.Clear();
-        }
-
-        _flow.ChangeTrackSource(source);
-        _flow.Process();
-        _liveJob ??= new RecordingAnalysisJob(_trackPath, Path.Combine(TemporaryFolder, Guid.NewGuid().ToString("N")),
-            source == StudioSource.Mixed ? Path.Combine(AppContext.BaseDirectory, "Models") : null);
-        if (_liveDraft is not null)
-        {
-            _flow.Visit(StudioScreen.MusicalReview);
-            ShowScreen();
-        }
-        else
-        {
-            if (_flow.Job == StudioJobState.Cancelled)
-                _flow.PauseOrResume();
-            await RunLiveAnalysisAsync();
-        }
-    }
-
-    private async Task RunLiveAnalysisAsync()
-    {
-        if (_liveJob is null || _liveCancellation is not null)
-            return;
-
-        using CancellationTokenSource cancellation = new();
-        _liveCancellation = cancellation;
-        _liveFailed = _livePaused = false;
-        _liveJob.SetPaused(false);
-        StatusText.Text = "Processing this recording offline.";
-        StageList.SelectedIndex = Math.Max(0, _liveProgress?.Stage ?? 0);
-        ShowScreen();
-        Progress<RecordingProgress> progress = new(item =>
-        {
-            if (_liveCancellation != cancellation)
-                return;
-            _liveProgress = item;
-            if (item.CompletedStem is RecordingStem stem)
-                _readyStems.Add(stem);
-            UpdateLiveProcessing();
-        });
-        try
-        {
-            CompositionScore draft = await _liveJob.RunAsync(progress, cancellation.Token);
-            cancellation.Token.ThrowIfCancellationRequested();
-            _liveDraft = draft;
-            _flow.FinishRecording();
-            var leads = RecordingReview.Options(draft.HasRecordingStems, draft.HasRecordingStems);
-            LeadBox.ItemsSource = leads;
-            LeadBox.SelectedItem = leads.First(lead => lead.Source == draft.LeadEvidence?.Source
-                || lead.Source == RecordingLead.Original);
-            SetSuggestedReference(draft);
-            SplitDroneBox.IsChecked = true;
-            StatusText.Text = "Draft ready for musical review.";
-        }
-        catch (OperationCanceledException)
-        {
-            _flow.Cancel();
-            StatusText.Text = "Processing cancelled. Retry resumes from completed files.";
-        }
-        catch (Exception error) when (IsLiveError(error))
-        {
-            _liveFailed = true;
-            _flow.Cancel();
-            StatusText.Text = $"Processing failed. Completed files are available for retry. {error.Message}";
-        }
-        finally
-        {
-            _liveCancellation = null;
-            _livePaused = false;
-            ShowScreen();
-        }
-    }
-
-    private async Task PauseOrRetryLiveAsync()
-    {
-        if (_liveCancellation is not null)
-        {
-            _livePaused = !_livePaused;
-            _liveJob?.SetPaused(_livePaused);
-            UpdateLiveProcessing();
-        }
-        else if (_flow.Job == StudioJobState.Cancelled)
-        {
-            _flow.PauseOrResume();
-            await RunLiveAnalysisAsync();
-        }
-    }
-
-    private void UpdateLiveProcessing()
-    {
-        int active = _liveProgress?.Stage ?? 0;
-        bool complete = _flow.Job == StudioJobState.Complete;
-        bool cancelled = _flow.Job == StudioJobState.Cancelled;
-        bool running = _liveCancellation is not null && _flow.Screen == StudioScreen.Processing;
-        int selected = StageList.SelectedIndex;
-        for (int index = 0; index < _liveStages.Length; index++)
-        {
-            string state = index == 1 && _flow.Source == StudioSource.Solo ? "Skipped"
-                : complete || index < active ? "Complete"
-                : index > active ? "Queued"
-                : cancelled ? _liveFailed ? "Failed" : "Cancelled"
-                : _livePaused ? "Pausing between windows" : "Running";
-            string label = $"{_liveStages[index]} · {state}";
-            if (_stageLabels[index] != label)
-                _stageLabels[index] = label;
-        }
-        if (StageList.SelectedIndex < 0)
-            StageList.SelectedIndex = Math.Max(0, selected);
-        StageProgress.Value = complete ? _liveStages.Length : active;
-        ProgressText.Text = _liveProgress?.Detail ?? "Opening the original recording.";
-        StemButtons.Visibility = _flow.Source == StudioSource.Mixed ? Visibility.Visible : Visibility.Collapsed;
-        VocalsAudition.IsEnabled = _readyStems.Contains(RecordingStem.Vocals);
-        DrumsAudition.IsEnabled = _readyStems.Contains(RecordingStem.Drums);
-        BassAudition.IsEnabled = _readyStems.Contains(RecordingStem.Bass);
-        OtherAudition.IsEnabled = _readyStems.Contains(RecordingStem.Other);
-        PauseButton.Content = cancelled ? "_Retry" : _livePaused ? "_Resume" : "_Pause";
-        PauseButton.IsEnabled = cancelled || running && active == 1;
-        CancelButton.IsEnabled = running;
-        ReviewButton.IsEnabled = complete;
-        ShowLiveStageDetails();
-    }
-
-    private void ShowLiveStageDetails()
-    {
-        int index = StageList.SelectedIndex;
-        if (index < 0 || index >= _liveStages.Length)
-            return;
-        StageTitle.Text = _liveStages[index];
-        StageDetail.Text = index switch
-        {
-            0 => "The original stays unchanged. Preparation uses a local workspace copy.",
-            1 => "Each stem becomes available for audition after its complete waveform is saved.",
-            _ => "The existing offline engine proposes pulse, Sa, melody and accompaniment."
-        };
     }
 
     private string? LiveAuditionPath(string sample)
