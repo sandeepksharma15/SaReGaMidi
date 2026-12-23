@@ -302,11 +302,17 @@
                         <StackPanel>
                             <TextBlock x:Name="ArtifactSummary" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8" />
                             <ListBox x:Name="ArtifactList" DisplayMemberPath="Label" SelectionChanged="Artifact_Changed"
-                                     AutomationProperties.Name="Generated MIDI and PDF files" />
+                                     AutomationProperties.Name="Generated MIDI and PDF files" MaxHeight="360" />
+                            <TextBlock x:Name="ArtifactDetails" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+                                       Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
                             <WrapPanel Margin="0,10,0,0">
                                 <Button x:Name="OpenArtifactButton" Content="_Open selected file" Click="OpenArtifact_Click"
                                         Style="{StaticResource ActionButton}" IsEnabled="False" />
-                                <Button Content="_Show folder" Click="ShowArtifacts_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0" />
+                                <Button x:Name="RevealArtifactButton" Content="_Reveal selected file" Click="RevealArtifact_Click"
+                                        Style="{StaticResource ActionButton}" Margin="6,0,0,0" IsEnabled="False" />
+                                <Button x:Name="OpenSnapshotButton" Content="Open score _snapshot" Click="OpenSnapshot_Click"
+                                        Style="{StaticResource ActionButton}" Margin="6,0,0,0" IsEnabled="False" />
+                                <Button Content="Show _exports folder" Click="ShowArtifacts_Click" Style="{StaticResource ActionButton}" Margin="6,0,0,0" />
                                 <Button x:Name="BackToScoreButton" Content="_Return to score" Click="OpenScore_Click"
                                         Style="{StaticResource PrimaryButton}" Margin="6,0,0,0" />
                             </WrapPanel>

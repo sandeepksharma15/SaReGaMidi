@@ -12,8 +12,24 @@ public partial class App : Application
 
     internal string? StartupMessage { get; private set; }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
+        if (e.Args is ["--verify-offline", string report] && Path.IsPathFullyQualified(report))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            ApplyTheme(AppTheme.Light);
+            base.OnStartup(e);
+            try
+            {
+                Shutdown(await OfflinePackageVerification.RunAsync(report));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                Shutdown(1);
+            }
+            return;
+        }
+
         try
         {
             Settings = WorkspaceSettings.Load(WorkspaceSettings.SettingsPath);

@@ -63,7 +63,7 @@ Each import gets its own work folder with numbered scans in `source`, a `composi
 
 Use **Settings** to choose Light or Dark and set the work folder for future imports, and choose whether to reopen the previous workspace (default) or start blank. By default, imports go under `%LOCALAPPDATA%\SaReGaMidi\Work`. Existing composition folders stay where they were created.
 
-The studio can reopen an existing composition from **Recent workspaces** or by browsing to a folder containing `composition.json`. **Generate MIDI** and **Export PDF** save new files in the workspace artifact folder. Open them from **Artifacts**.
+The studio can reopen an existing composition from **Recent workspaces** or by browsing to a folder containing `composition.json`. **Generate MIDI** and **Export PDF** save new entries under **Artifacts**. Each entry keeps the exported file, its exact score snapshot, the source manifest, and the export settings. An entry shows whether its revision matches the current saved score, including when the export used unsaved edits. Older files remain available as untracked exports. Open an export, reveal it in Explorer, or open its score snapshot from the history.
 
 ## Transcribe a composition
 
@@ -94,3 +94,5 @@ For an EXE comparison, rerun the benchmark with `SAREGAMIDI_TESSERACT` set to th
 ### Publish an offline Windows alpha
 
 In **Actions → Windows alpha release → Run workflow**, select `main` and enter a new tag such as `v0.1.0-alpha.3`. The release checkout includes the four Git LFS models from SaReGaMidi. The workflow checks their SHA-256 digests before building and again inside the ZIP.
+
+The release workflow verifies the extracted package on Windows with outbound traffic blocked for the app. Run the same check against a downloaded release and review its report. [Offline Windows verification](docs/development/OFFLINE_WINDOWS.md)

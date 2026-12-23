@@ -620,44 +620,6 @@ public partial class StudioWindow : Window
     private string ScoreTitleText()
         => _workspace is null ? "Composition score" : ScoreFile.ReadTitle(_workspace.FolderPath) ?? "Composition score";
 
-    private void RefreshArtifacts()
-    {
-        if (_workspace is null)
-            return;
-        try
-        {
-            string folder = Path.Combine(_workspace.FolderPath, "artifacts");
-            StudioArtifact[] items = Directory.Exists(folder)
-                ? new DirectoryInfo(folder).EnumerateFiles()
-                    .Where(file => file.Extension.ToLowerInvariant() is ".mid" or ".pdf")
-                    .OrderByDescending(file => file.LastWriteTime)
-                    .Select(file => new StudioArtifact($"{file.Name} · {file.LastWriteTime:g}", file.FullName)).ToArray()
-                : [];
-            ArtifactList.ItemsSource = items;
-            ArtifactSummary.Text = items.Length == 0 ? "Generate MIDI from the score to add your first file." : ScoreTitleText();
-            ArtifactList.SelectedIndex = items.Length > 0 ? 0 : -1;
-        }
-        catch (Exception error) when (IsWorkspaceError(error))
-        {
-            StatusText.Text = $"Could not list generated files. {error.Message}";
-        }
-    }
-
-    private void Artifact_Changed(object sender, SelectionChangedEventArgs e)
-        => OpenArtifactButton.IsEnabled = ArtifactList.SelectedItem is StudioArtifact;
-
-    private void OpenArtifact_Click(object sender, RoutedEventArgs e)
-    {
-        if (ArtifactList.SelectedItem is StudioArtifact item)
-            OpenPath(item.Path);
-    }
-
-    private void ShowArtifacts_Click(object sender, RoutedEventArgs e)
-    {
-        if (_workspace is not null)
-            OpenPath(Path.Combine(_workspace.FolderPath, "artifacts"));
-    }
-
     private void OpenPath(string path)
     {
         try
@@ -684,8 +646,6 @@ public partial class StudioWindow : Window
 
     private static bool IsWorkspaceError(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or FormatException;
-
-    private sealed record StudioArtifact(string Label, string Path);
 
     #endregion
 }

@@ -64,6 +64,12 @@ The offline analyzer ranks catalog taals and Western meters independently from l
 
 Confirmed choices update cycle labels in the notation and time-signature events in MIDI. MIDI converts its tick grid and compensates with tempo events, preserving source timestamps when changing the time signature, pulse ratio or pickup. Free and unknown sections use a technical MIDI grid with explanatory markers. Scanned scores retain their existing taal and accompaniment behavior. Optional raag suggestions remain deferred until phrase-level evaluation supports them.
 
+## P1.6 export history and Windows qualification
+
+MIDI and PDF exports publish their file, exact versioned score snapshot, source manifest, and settings together. The history compares the captured score revision with the current saved score. Unsaved edits can be exported and identified, and older flat exports remain visible. Open or reveal an export and open its score snapshot from **Artifacts**.
+
+The self-contained ZIP is checked for x64 runtime files, Hindi OCR data, native dependencies, and all four pinned models. A native smoke check runs against the extracted executable with outbound traffic blocked and reports timings and peak working set. The release gate uses the same check. Mixcraft listening and long-recording performance remain separate acceptance checks. [Offline Windows verification](OFFLINE_WINDOWS.md)
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

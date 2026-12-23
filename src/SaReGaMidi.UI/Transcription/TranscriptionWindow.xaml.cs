@@ -214,42 +214,11 @@ public partial class TranscriptionWindow : Window
             if (options is null)
                 return;
 
+            score = BuildScore();
+            ArtifactSettings settings = new(options.Passage, options.Sa, options.Tempo, (int)RareCutoff.Value, options.SmoothChords);
             byte[] midi = MidiScoreExport.Render(score, options.Passage, options.Sa, options.Tempo,
-                rareCutoff: (int)RareCutoff.Value, smoothChords: options.SmoothChords);
-            string folder = Path.Combine(_workspace.FolderPath, "artifacts");
-            Directory.CreateDirectory(folder);
-            string title = string.Join("_", score.Title.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
-            if (string.IsNullOrEmpty(title))
-                title = "Composition";
-            string destination;
-            if (_studioWorkspace)
-            {
-                destination = NewArtifactPath(folder, ".mid");
-            }
-            else
-            {
-                Microsoft.Win32.SaveFileDialog dialog = new()
-                {
-                    Title = "Export MIDI", InitialDirectory = folder, Filter = "MIDI file (*.mid)|*.mid",
-                    DefaultExt = ".mid", FileName = title
-                };
-                if (dialog.ShowDialog(this) != true)
-                    return;
-                destination = dialog.FileName;
-            }
-
-            string temporary = Path.Combine(Path.GetDirectoryName(destination)!, $"{Guid.NewGuid():N}.tmp");
-            try
-            {
-                File.WriteAllBytes(temporary, midi);
-                File.Move(temporary, destination, overwrite: !_studioWorkspace);
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
-            GeneratedStudioArtifact = _studioWorkspace;
-            StatusText.Text = $"Exported MIDI to {destination}";
+                rareCutoff: settings.RareCutoff, smoothChords: settings.SmoothChords);
+            WriteExport(score, ArtifactKind.Midi, settings, path => File.WriteAllBytes(path, midi));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or ArgumentException or OverflowException)
@@ -258,8 +227,43 @@ public partial class TranscriptionWindow : Window
         }
     }
 
-    private static string NewArtifactPath(string folder, string extension)
-        => Path.Combine(folder, $"Score-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}{extension}");
+    private void WriteExport(CompositionScore score, ArtifactKind kind, ArtifactSettings settings, Action<string> write)
+    {
+        string format = kind == ArtifactKind.Midi ? "MIDI" : "PDF";
+        if (_studioWorkspace)
+        {
+            ArtifactEntry artifact = new ArtifactHistory(_workspace).Publish(score, kind, settings, write);
+            GeneratedStudioArtifact = true;
+            StatusText.Text = $"Exported {format} for revision {artifact.Metadata!.Revision[..12]}. Open it in Artifacts.";
+            return;
+        }
+
+        string folder = Path.Combine(_workspace.FolderPath, "artifacts");
+        Directory.CreateDirectory(folder);
+        string title = string.Join("_", score.Title.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        Microsoft.Win32.SaveFileDialog dialog = new()
+        {
+            Title = $"Export {format}",
+            InitialDirectory = folder,
+            FileName = string.IsNullOrEmpty(title) ? "Composition" : title,
+            Filter = kind == ArtifactKind.Midi ? "MIDI file (*.mid)|*.mid" : "PDF document (*.pdf)|*.pdf",
+            DefaultExt = kind == ArtifactKind.Midi ? ".mid" : ".pdf"
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        string temporary = Path.Combine(Path.GetDirectoryName(dialog.FileName)!, $"{Guid.NewGuid():N}.tmp");
+        try
+        {
+            write(temporary);
+            File.Move(temporary, dialog.FileName, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+        StatusText.Text = $"Exported {format} to {dialog.FileName}";
+    }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {

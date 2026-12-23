@@ -30,7 +30,7 @@ internal static class TesseractOcr
         return Task.FromResult(ReadInProcess(image, crops, cancellationToken));
     }
 
-    private static OcrReading[] ReadInProcess(BitmapSource image, IReadOnlyList<Int32Rect> crops,
+    internal static OcrReading[] ReadInProcess(BitmapSource image, IReadOnlyList<Int32Rect> crops,
         CancellationToken cancellationToken)
     {
         if (crops.Count == 0)

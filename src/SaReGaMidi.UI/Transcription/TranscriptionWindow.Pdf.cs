@@ -5,9 +5,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
+using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
@@ -20,36 +20,17 @@ public partial class TranscriptionWindow
 
         try
         {
-            string title = BuildScore().Title;
-            if (string.IsNullOrWhiteSpace(title))
-                throw new InvalidDataException("Enter a title before exporting the score.");
-
-            string folder = Path.Combine(_workspace.FolderPath, "artifacts");
-            Directory.CreateDirectory(folder);
-            string destination;
-            if (_studioWorkspace)
-            {
-                if (MessageBox.Show(this, "Generate a PDF in this workspace?", "Export notation PDF",
-                    MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-                    return;
-                destination = NewArtifactPath(folder, ".pdf");
-            }
-            else
-            {
-                SaveFileDialog dialog = new()
-                {
-                    Title = "Export notation PDF", InitialDirectory = folder,
-                    Filter = "PDF document (*.pdf)|*.pdf", DefaultExt = ".pdf",
-                    FileName = string.Join("_", title.Split(Path.GetInvalidFileNameChars()))
-                };
-                if (dialog.ShowDialog(this) != true)
-                    return;
-                destination = dialog.FileName;
-            }
+            if (_studioWorkspace && MessageBox.Show(this, "Generate a PDF in this workspace?", "Export notation PDF",
+                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                return;
 
             ScoreTabs.SelectedIndex = 0;
             UpdateBeats();
             NotationSheet.UpdateLayout();
+            CompositionScore score = BuildScore();
+            string title = score.Title;
+            if (string.IsNullOrWhiteSpace(title) || score.Sections.Count == 0)
+                throw new InvalidDataException("Enter a title and at least one maatra before exporting the score.");
 
             TextBlock heading = new()
             {
@@ -60,18 +41,10 @@ public partial class TranscriptionWindow
             heading.Arrange(new Rect(heading.DesiredSize));
 
             FrameworkElement[] rows = [heading, .. NotationSheet.Children.OfType<FrameworkElement>()];
-            string temporary = Path.Combine(Path.GetDirectoryName(destination)!, $"{Guid.NewGuid():N}.tmp");
-            try
-            {
-                WriteNotationPdf(rows, title, (Brush)FindResource("CardBrush"), temporary);
-                File.Move(temporary, destination, overwrite: !_studioWorkspace);
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
-            GeneratedStudioArtifact = _studioWorkspace;
-            StatusText.Text = $"Exported PDF to {destination}";
+            ArtifactSettings settings = new(ShowChords.IsChecked == true ? _lastPassage : null, _sa, _tempo,
+                (int)RareCutoff.Value, _smoothChords, ShowChords.IsChecked == true, (Application.Current as App)?.Settings.Theme.ToString());
+            WriteExport(score, ArtifactKind.Pdf, settings,
+                path => WriteNotationPdf(rows, title, (Brush)FindResource("CardBrush"), path));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or InvalidDataException or FormatException or ArgumentException or InvalidOperationException)
@@ -80,7 +53,7 @@ public partial class TranscriptionWindow
         }
     }
 
-    private static void WriteNotationPdf(FrameworkElement[] rows, string title, Brush background, string path)
+    internal static void WriteNotationPdf(FrameworkElement[] rows, string title, Brush background, string path)
     {
         const double pageWidth = 842;
         const double pageHeight = 595;

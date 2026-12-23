@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using NAudio.Midi;
+using NAudio.Wave;
+using PdfSharp.Pdf.IO;
+using SaReGaMidi.Music.Score;
+
+namespace SaReGaMidi.UI;
+
+internal static class OfflinePackageVerification
+{
+    internal static async Task<int> RunAsync(string reportPath)
+    {
+        Stopwatch elapsed = Stopwatch.StartNew();
+        List<Check> checks = [];
+        string? failure = null;
+
+        try
+        {
+            using ProbeFiles files = new();
+            StudioPage page = StudioFixtures.CreatePage(files.Folder, 1);
+            Stopwatch step = Stopwatch.StartNew();
+            OcrReading[] recognized = TesseractOcr.ReadInProcess(page.Preview, [new Int32Rect(32, 27, 550, 78)],
+                CancellationToken.None);
+            Require(recognized.Any(item => item.Text.Any(letter => letter is >= '\u0900' and <= '\u097F')),
+                "The bundled Hindi OCR engine returned no Devanagari.");
+            checks.Add(new Check("Bundled Hindi OCR", step.Elapsed.TotalSeconds));
+
+            step.Restart();
+            CompositionWorkspace scan = await StudioFixtures.CreateScanAsync(files.Folder, [page]);
+            CompositionScore scanScore = await LoadScoreAsync(scan);
+            Require(ExportMidi(scan, scanScore).Tracks == 4, "The scan MIDI needs melody, theka, chords and bass.");
+            ExportPdf(scan, scanScore);
+            checks.Add(new Check("Scan workspace, revision history, MIDI and WPF PDF", step.Elapsed.TotalSeconds));
+
+            string full = Path.Combine(files.Folder, "fixture.wav");
+            StudioFixtures.WriteAudition(full, "mix");
+            step.Restart();
+            float[] audio = RecordingAudio.Decode(full, DemucsSeparation.SampleRate, 1, 1, CancellationToken.None);
+            const int length = DemucsSeparation.SampleRate * 2;
+            Require(audio.Length >= length && audio.Take(length).Any(sample => Math.Abs(sample) > .01f),
+                "Media Foundation did not decode the generated fixture.");
+            string source = Path.Combine(files.Folder, "offline-probe.wav");
+            RecordingAudio.WriteStem(source, audio[..length], CancellationToken.None);
+
+            using (RecordingAnalysisJob solo = new(source, Path.Combine(files.Folder, "solo-cache"), null))
+            {
+                CompositionScore score = await solo.RunAsync(new Progress<RecordingProgress>(), CancellationToken.None);
+                CompositionWorkspace saved = await solo.SaveAsync(files.Folder, score, CancellationToken.None);
+                Require(ExportMidi(saved, await LoadScoreAsync(saved)).Tracks == 1, "Solo recording needs one MIDI track.");
+            }
+            checks.Add(new Check("Media Foundation and solo recording workflow", step.Elapsed.TotalSeconds));
+
+            step.Restart();
+            string models = Path.Combine(AppContext.BaseDirectory, "Models");
+            Require(DemucsSeparation.HasAllModels(models), "The packaged Demucs models are missing.");
+            using (RecordingAnalysisJob mixed = new(source, Path.Combine(files.Folder, "mixed-cache"), models))
+            {
+                CompositionScore score = await mixed.RunAsync(new Progress<RecordingProgress>(), CancellationToken.None);
+                CompositionWorkspace saved = await mixed.SaveAsync(files.Folder, score, CancellationToken.None);
+                foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+                {
+                    string path = Path.Combine(Path.GetDirectoryName(saved.RecordingPath)!, $"{DemucsSeparation.StemName(stem)}.wav");
+                    using WaveFileReader reader = new(path);
+                    Require(Math.Abs(reader.TotalTime.TotalSeconds - 2) < .02, $"The {stem} stem has the wrong duration.");
+                }
+                Require(ExportMidi(saved, await LoadScoreAsync(saved)).Tracks == (score.HasDrone ? 5 : 4),
+                    "The mixed MIDI has the wrong number of stem tracks.");
+            }
+            checks.Add(new Check("All four local ONNX model inferences and mixed MIDI", step.Elapsed.TotalSeconds));
+        }
+        catch (Exception error)
+        {
+            failure = error.ToString();
+        }
+
+        using Process process = Process.GetCurrentProcess();
+        var report = new
+        {
+            Passed = failure is null,
+            ApplicationVersion = typeof(App).Assembly.GetName().Version?.ToString(),
+            Windows = Environment.OSVersion.VersionString,
+            ElapsedSeconds = Math.Round(elapsed.Elapsed.TotalSeconds, 2),
+            PeakWorkingSetMiB = Math.Round(process.PeakWorkingSet64 / 1048576d, 1),
+            Checks = checks,
+            Failure = failure
+        };
+        File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        return failure is null ? 0 : 1;
+    }
+
+    private static async Task<CompositionScore> LoadScoreAsync(CompositionWorkspace workspace)
+        => await new ScoreFile(workspace.FolderPath, workspace.Pages.Count).LoadAsync()
+            ?? throw new InvalidDataException("The saved fixture score could not be reopened.");
+
+    private static MidiFile ExportMidi(CompositionWorkspace workspace, CompositionScore score)
+    {
+        ScorePass pass = new("Whole score", 0, score.Sections.Sum(section => section.Maatras.Count));
+        int sa = score.RecordingSa ?? 60;
+        int tempo = score.RecordingTempo ?? 90;
+        ArtifactEntry entry = new ArtifactHistory(workspace).Publish(score, ArtifactKind.Midi,
+            new ArtifactSettings(pass, sa, tempo, 5, false),
+            path => File.WriteAllBytes(path, MidiScoreExport.Render(score, pass, sa, tempo)));
+        Require(entry.RevisionStatus == "Current saved revision" && File.Exists(entry.SnapshotPath),
+            "The generated MIDI could not be linked to its saved revision.");
+        return new MidiFile(entry.Path);
+    }
+
+    private static void ExportPdf(CompositionWorkspace workspace, CompositionScore score)
+    {
+        TextBlock title = new()
+        {
+            Text = score.Title, Foreground = Brushes.Black, FontSize = 22,
+            FontFamily = new FontFamily("Nirmala UI")
+        };
+        StackPanel notes = new() { Orientation = Orientation.Horizontal };
+        foreach (SwaraEvent note in score.Sections[0].Maatras.SelectMany(maatra => maatra.Swaras))
+            if (note.Pitch is { } pitch)
+                notes.Children.Add(SwaraGlyph.Create(pitch, 24));
+        FrameworkElement[] rows = [title, notes];
+        foreach (FrameworkElement row in rows)
+        {
+            row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            row.Arrange(new Rect(row.DesiredSize));
+        }
+        ArtifactEntry entry = new ArtifactHistory(workspace).Publish(score, ArtifactKind.Pdf,
+            new ArtifactSettings(null, 60, 90, 5, false, false, "Light"),
+            path => TranscriptionWindow.WriteNotationPdf(rows, score.Title, Brushes.White, path));
+        using var document = PdfReader.Open(entry.Path, PdfDocumentOpenMode.Import);
+        Require(document.PageCount > 0 && new ArtifactHistory(workspace).Read().Count == 2,
+            "The PDF could not be reopened alongside its MIDI revision.");
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidDataException(message);
+    }
+
+    private sealed record Check(string Name, double Seconds);
+
+    private sealed class ProbeFiles : IDisposable
+    {
+        internal string Folder { get; } = Directory.CreateTempSubdirectory("SaReGaMidi-package-").FullName;
+        public void Dispose() => Directory.Delete(Folder, recursive: true);
+    }
+}

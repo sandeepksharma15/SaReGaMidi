@@ -1,0 +1,44 @@
+name: Windows offline qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-offline-qualification.yml'
+      - '.github/scripts/**'
+      - 'src/SaReGaMidi.UI/Packaging/**'
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Run Windows regression tests
+        run: dotnet run -c Release --project tests/SaReGaMidi.Recognition.Tests
+      - name: Build and verify the self-contained ZIP
+        shell: pwsh
+        run: |
+          ./.github/scripts/New-WindowsPackage.ps1 -Zip "$env:RUNNER_TEMP/SaReGaMidi-win-x64.zip" `
+            -PublishFolder "$env:RUNNER_TEMP/SaReGaMidi-publish"
+      - name: Verify the extracted app with outbound traffic blocked
+        shell: pwsh
+        run: |
+          ./.github/scripts/Test-WindowsPackage.ps1 -Path "$env:RUNNER_TEMP/SaReGaMidi-win-x64.zip" `
+            -ChecksumFile "$env:RUNNER_TEMP/SHA256SUMS.txt" -RunOffline -Report "$env:RUNNER_TEMP/offline-verification.json"
+      - name: Upload the qualification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-windows-report
+          path: ${{ runner.temp }}/offline-verification.json
+          if-no-files-found: ignore

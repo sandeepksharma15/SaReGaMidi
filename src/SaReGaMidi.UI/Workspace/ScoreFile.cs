@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -54,6 +55,26 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
             // Source pages can still be opened without a readable score.
         }
         return null;
+    }
+
+    internal static ScoreRevision CaptureRevision(CompositionScore score)
+    {
+        byte[] document = JsonSerializer.SerializeToUtf8Bytes(new Document(1, score), _options);
+        return new ScoreRevision(Convert.ToHexStringLower(SHA256.HashData(document)), document);
+    }
+
+    internal static string? ReadSavedRevision(string folder)
+    {
+        try
+        {
+            using FileStream input = File.OpenRead(Path.Combine(folder, "score.json"));
+            Document? document = JsonSerializer.Deserialize<Document>(input, _options);
+            return document is { Version: 1, Score: not null } ? CaptureRevision(document.Score).Id : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
     }
 
     internal Task BackupBeforeRegenerationAsync(CompositionScore? pending) => BackupAsync("ocr", pending);
@@ -210,3 +231,5 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
 
     private sealed record Document(int Version, CompositionScore Score);
 }
+
+internal sealed record ScoreRevision(string Id, byte[] Document);

@@ -33,9 +33,6 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
-      - name: Verify checked-out Demucs models
-        shell: pwsh
-        run: ./.github/scripts/Test-DemucsModels.ps1 -Path src/SaReGaMidi.UI/Models
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
@@ -45,19 +42,20 @@ jobs:
         shell: pwsh
         run: |
           $folder = Join-Path $env:RUNNER_TEMP 'SaReGaMidi'
-          $version = $env:TAG.Substring(1)
-          dotnet publish src/SaReGaMidi.UI -c Release -r win-x64 --self-contained true "-p:Version=$version" -o $folder
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($file in 'SaReGaMidi.UI.exe','coreclr.dll','PresentationFramework.dll','tesseract55.dll','leptonica-1.87.0.dll','tessdata/hin.traineddata','tessdata/LICENSE','licenses/tesseract.txt') {
-            if (!(Test-Path (Join-Path $folder $file))) { throw "Package is missing $file" }
-          }
-          $notes = "docs/release-notes/$env:TAG.md"
-          if (-not (Test-Path -LiteralPath $notes)) { $notes = 'README.md' }
-          Copy-Item -LiteralPath $notes -Destination "$folder/README.md"
           $zip = "SaReGaMidi-$env:TAG-win-x64-self-contained.zip"
-          Compress-Archive -Path "$folder/*" -DestinationPath $zip
-          ./.github/scripts/Test-DemucsModels.ps1 -Path $zip
-          (Get-FileHash $zip).Hash.ToLowerInvariant() + "  $zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+          ./.github/scripts/New-WindowsPackage.ps1 -Zip $zip -PublishFolder $folder -Version ($env:TAG.Substring(1))
+      - name: Verify the extracted package with outbound traffic blocked
+        shell: pwsh
+        run: |
+          ./.github/scripts/Test-WindowsPackage.ps1 -Path "SaReGaMidi-$env:TAG-win-x64-self-contained.zip" `
+            -ChecksumFile SHA256SUMS.txt -RunOffline -Report "$env:RUNNER_TEMP/offline-verification.json"
+      - name: Upload the qualification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-windows-report
+          path: ${{ runner.temp }}/offline-verification.json
+          if-no-files-found: ignore
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
