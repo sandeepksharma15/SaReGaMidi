@@ -453,7 +453,7 @@ public partial class StudioWindow
             {
                 _liveDraft = dialog.ReviewedScore;
                 _melodyReviewed = true;
-                StatusText.Text = "Ornaments updated in the draft. They will be included when you build the score.";
+                StatusText.Text = "Melody edits will be included when you build the score.";
             }
         }
         catch (Exception error) when (IsLiveError(error) || error is NAudio.MmException)

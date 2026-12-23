@@ -33,6 +33,14 @@
                     </Viewbox>
                 </Border>
                 <TextBlock x:Name="PlotCaption" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,5,0,6" />
+                <WrapPanel Margin="0,0,0,6" AutomationProperties.Name="Phrase audition source">
+                    <RadioButton x:Name="HearRecording" Content="_Recording" GroupName="PhraseAudition" IsChecked="True"
+                                 Checked="AuditionSource_Changed" Margin="0,0,16,0" />
+                    <RadioButton x:Name="HearBefore" Content="_A · Before cleanup" GroupName="PhraseAudition"
+                                 Checked="AuditionSource_Changed" Margin="0,0,16,0" />
+                    <RadioButton x:Name="HearAfter" Content="_B · After cleanup" GroupName="PhraseAudition"
+                                 Checked="AuditionSource_Changed" />
+                </WrapPanel>
                 <DockPanel Margin="0,0,0,10">
                     <Button x:Name="PlayPhraseButton" Content="▶  P_lay phrase" Click="PlayPhrase_Click" MinWidth="112" Margin="0,0,10,0" />
                     <CheckBox x:Name="LoopPhraseBox" Content="_Loop" IsChecked="True" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -42,6 +50,13 @@
                             IsMoveToPointEnabled="True" AutomationProperties.Name="Phrase playhead in seconds"
                             ValueChanged="PhraseSeek_Changed" Thumb.DragCompleted="PhraseDrag_Completed" />
                 </DockPanel>
+                <WrapPanel>
+                    <Label Content="_Principal swaras per maatra" Target="{Binding ElementName=PhraseLimit}" VerticalAlignment="Center" />
+                    <ComboBox x:Name="PhraseLimit" Width="88" DisplayMemberPath="Label" SelectionChanged="PhraseLimit_Changed" Margin="0,0,8,0" />
+                    <Button x:Name="KeepCleanupButton" Content="_Keep cleanup" Click="KeepCleanup_Click" Margin="0,0,8,0" />
+                    <Button x:Name="UndoCleanupButton" Content="_Restore phrase" Click="UndoCleanup_Click" />
+                </WrapPanel>
+                <TextBlock x:Name="CleanupSummary" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,4,0,8" />
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <StackPanel>

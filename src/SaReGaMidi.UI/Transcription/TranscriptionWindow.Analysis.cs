@@ -100,7 +100,7 @@ public partial class TranscriptionWindow
             }
             MarkEdited();
             UpdateBeats();
-            StatusText.Text = "Ornaments updated. Save the score to keep the changes.";
+            StatusText.Text = "Melody updated. Save the score to keep the changes.";
         }
         catch (Exception error) when (IsRecordingError(error))
         {

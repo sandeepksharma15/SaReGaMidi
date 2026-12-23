@@ -64,7 +64,8 @@ internal static partial class OfflinePackageVerification
             RecordingAudio.WriteStem(source, audio[..length], CancellationToken.None);
 
             VerifyMelodyPhrase(source);
-            checks.Add(new Check("Melody pitch contour, bounded phrase loop and ornament corrections", step.Elapsed.TotalSeconds));
+            VerifyPhraseCleanup(source);
+            checks.Add(new Check("Melody contour, phrase loops, ornament corrections and A/B cleanup playback", step.Elapsed.TotalSeconds));
             step.Restart();
 
             using (RecordingAnalysisJob solo = new(source, Path.Combine(files.Folder, "solo-cache"), null))
@@ -367,6 +368,53 @@ internal static partial class OfflinePackageVerification
         {
             window.Close();
         }
+    }
+
+    private static void VerifyPhraseCleanup(string source)
+    {
+        ScoreMaatra dense = new(0, MaatraNotation.Parse("Sa:1/20 Re:1/5 Ma:1/4 Pa:1/4 Dha:1/4"), "", "");
+        CompositionScore score = new("Phrase cleanup", TaalCatalog.RecordingGrid.Name, [new ScoreSection("Melody", 1, [dense])])
+        {
+            RecordingSa = 60,
+            RecordingTempo = 60,
+            RecordingEndSeconds = 1
+        };
+        List<int> midi = [];
+        MelodyPhraseWindow window = new(score, source, selection: new ScorePass("Test phrase", 0, 1), sendMidi: midi.Add);
+        try
+        {
+            window.HearBefore.IsChecked = true;
+            Require(window.PhraseNotes.Items.Count == 5 && window.KeepCleanupButton.IsEnabled, "A did not show all five original swaras.");
+            window.PhraseSeek.Value = .04;
+            Click(window.PlayPhraseButton);
+            Require(Attacks(midi).LastOrDefault() == 60, "A did not play the detected principal swara.");
+
+            midi.Clear();
+            window.HearAfter.IsChecked = true;
+            Require(window.PhraseNotes.Items.Count == 4 && Attacks(midi).LastOrDefault() == 62
+                && Math.Abs(window.PhraseSeek.Value - .04) < .15 && ReferenceEquals(window.ReviewedScore, score),
+                "B did not play the cleaned phrase from the same position as A without changing the score.");
+            Click(window.PlayPhraseButton);
+
+            window.PhraseLimit.SelectedIndex = 4;
+            Require(window.PhraseNotes.Items.Count == 5 && !window.KeepCleanupButton.IsEnabled,
+                "The five-swara phrase override still applied the default limit.");
+            window.PhraseLimit.SelectedIndex = 3;
+            Click(window.KeepCleanupButton);
+            Require(window.ReviewedScore.Sections[0].Maatras[0].Swaras[0].KanSwara == new SwaraPitch(Swara.Sa)
+                && window.UndoCleanupButton.IsEnabled, "Keeping the preview did not save its kan swar in the draft.");
+            window.HearBefore.IsChecked = true;
+            Require(window.PhraseNotes.Items.Count == 5, "Keeping cleanup discarded the A comparison.");
+            Click(window.UndoCleanupButton);
+            Require(ReferenceEquals(window.ReviewedScore, score), "Restoring the phrase did not recover the original score.");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        static IEnumerable<int> Attacks(IEnumerable<int> messages) => messages
+            .Where(message => (message & 0xF0) == 0x90 && (message >> 16) > 0).Select(message => (message >> 8) & 127);
     }
 
     private static void VerifyPreparationControls(StudioWindow studio, Func<VerificationOutput> output)

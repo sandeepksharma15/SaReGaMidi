@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 using NAudio.Wave;
 using SaReGaMidi.Music;
 using SaReGaMidi.Music.Score;
@@ -20,27 +17,31 @@ public partial class MelodyPhraseWindow : Window
     private const double TimeTolerance = .000001;
     private static readonly KanChoice[] _kanChoices = [new("No kan swar", null), .. Enum.GetValues<Saptak>()
         .SelectMany(octave => Enum.GetValues<Swara>().Select(note => new KanChoice($"{note} · {octave}", new SwaraPitch(note, octave))))];
+    private static readonly LimitChoice[] _limits = [.. Enumerable.Range(1, 12).Select(limit => new LimitChoice(limit.ToString(), limit)),
+        new("No limit", null)];
 
-    private readonly RecordingMelodyReview _review;
-    private readonly string _audioPath;
-    private readonly Func<IWavePlayer>? _createOutput;
-    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private RecordingMelodyReview _review;
+    private readonly double? _legacyDuration;
+    private RecordingMelodyReview? _beforeCleanup;
+    private RecordingMelodyReview? _preview;
+    private string _cleanupResult = "";
     private readonly Line _playhead = new() { StrokeThickness = 1.5, IsHitTestVisible = false };
-    private RecordingAudioPlayback? _audio;
     private double _from;
     private double _to;
     private double _cursor;
-    private int _generation;
     private bool _updating = true;
     private bool _settingCursor;
 
     internal MelodyPhraseWindow(CompositionScore score, string audioPath, ScorePass? selection = null,
-        double? focus = null, double? legacyDuration = null, Func<IWavePlayer>? createOutput = null)
+        double? focus = null, double? legacyDuration = null, Func<IWavePlayer>? createOutput = null, Action<int>? sendMidi = null)
     {
         _review = new RecordingMelodyReview(score, legacyDuration);
+        _legacyDuration = legacyDuration;
         _audioPath = audioPath;
         _createOutput = createOutput;
+        _sendMidiOverride = sendMidi;
         InitializeComponent();
+        PhraseLimit.ItemsSource = _limits;
         _playhead.SetResourceReference(Shape.StrokeProperty, "InkBrush");
         string lead = RecordingReview.Options(score.HasRecordingStems, score.HasRecordingStems)
             .FirstOrDefault(option => option.Source == score.LeadEvidence?.Source)?.Label ?? "Original recording";
@@ -62,12 +63,17 @@ public partial class MelodyPhraseWindow : Window
 
     internal CompositionScore ReviewedScore => _review.Score;
 
+    private RecordingMelodyReview VisibleReview => HearBefore.IsChecked == true ? _beforeCleanup ?? _review
+        : HearAfter.IsChecked == true ? _preview ?? _review : _review;
+
     private void SetRange(double from, double to)
     {
         StopAudio();
         _from = from;
         _to = to;
         _updating = true;
+        _beforeCleanup = null;
+        PhraseLimit.SelectedIndex = RecordingPhraseCleanup.DefaultLimit - 1;
         FromBox.Text = from.ToString("0.000");
         ToBox.Text = to.ToString("0.000");
         PhraseSeek.Minimum = from;
@@ -76,6 +82,7 @@ public partial class MelodyPhraseWindow : Window
         NextButton.IsEnabled = to < _review.Timing.EndSeconds - TimeTolerance;
         _updating = false;
         SetCursor(from);
+        UpdateCleanup();
         RefreshNotes(preferredIndex: null);
         ReviewStatus.Text = "";
     }
@@ -99,11 +106,81 @@ public partial class MelodyPhraseWindow : Window
     private void Next_Click(object sender, RoutedEventArgs e) =>
         SetRange(_to, Math.Min(_review.Timing.EndSeconds, _to + (_to - _from)));
 
+    private void UpdateCleanup()
+    {
+        if (_beforeCleanup is not null)
+        {
+            _preview = null;
+            CleanupSummary.Text = $"{_cleanupResult} Cleanup kept. Restore the phrase to try another limit.";
+        }
+        else
+        {
+            int? limit = ((LimitChoice)PhraseLimit.SelectedItem).Limit;
+            RecordingPhraseSuggestion suggestion = RecordingPhraseCleanup.Suggest(_review, _from, _to, limit);
+            _preview = suggestion.ReducedAttacks > 0 ? new RecordingMelodyReview(suggestion.Score, _legacyDuration) : null;
+            string reduced = suggestion.ReducedAttacks == 1 ? "1 principal attack reduced." : $"{suggestion.ReducedAttacks} principal attacks reduced.";
+            string crowded = suggestion.CrowdedMaatras.Count > 0
+                ? $" Review maatras {string.Join(", ", suggestion.CrowdedMaatras.Take(8).Select(index => index + 1))}" +
+                    (suggestion.CrowdedMaatras.Count > 8 ? $" and {suggestion.CrowdedMaatras.Count - 8} more." : ".")
+                : "";
+            _cleanupResult = limit is null ? "All principal swaras kept." : reduced + crowded;
+            CleanupSummary.Text = _cleanupResult;
+        }
+        PhraseLimit.IsEnabled = _beforeCleanup is null;
+        KeepCleanupButton.IsEnabled = _preview is not null;
+        UndoCleanupButton.IsEnabled = _beforeCleanup is not null;
+    }
+
+    private void PhraseLimit_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_updating)
+            RefreshComparison();
+    }
+
+    private void KeepCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_preview is not { } preview)
+            return;
+
+        _beforeCleanup = new RecordingMelodyReview(_review.Score, _legacyDuration);
+        _review = preview;
+        RefreshComparison();
+    }
+
+    private void UndoCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_beforeCleanup is not { } before)
+            return;
+
+        _review = before;
+        _beforeCleanup = null;
+        RefreshComparison();
+    }
+
+    private void RefreshComparison()
+    {
+        UpdateCleanup();
+        RefreshNotes(preferredIndex: null);
+        RestartAudition();
+    }
+
+    private void AuditionSource_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_updating)
+            return;
+
+        double? resume = _clock.IsEnabled ? AuditionPosition() : null;
+        RefreshNotes(preferredIndex: null);
+        if (resume is double time)
+            Seek(time >= _to && LoopPhraseBox.IsChecked == true ? _from : time);
+    }
+
     private void RefreshNotes(int? preferredIndex)
     {
-        NoteChoice[] rows = _review.Notes.Where(note => note.Start < _to && note.End > _from).Select(note =>
+        RecordingMelodyReview visible = VisibleReview;
+        NoteChoice[] rows = visible.Notes.Where(note => note.Start < _to && note.End > _from).Select(note =>
         {
-            SwaraEvent swara = _review.CurrentNote(note.Index);
+            SwaraEvent swara = visible.CurrentNote(note.Index);
             string meend = swara.MeendToNext || swara.MeendTargetId.HasValue ? " · Meend" : "";
             string kan = swara.KanSwara is { } grace ? $" · Kan {grace.Swara}" : "";
             return new NoteChoice(note, $"{note.Start:0.00} s · Maatra {note.Maatra + 1} · {PitchLabel(swara.Pitch!.Value)}{meend}{kan}");
@@ -137,7 +214,8 @@ public partial class MelodyPhraseWindow : Window
     {
         _updating = true;
         RecordingMelodyNote? selected = (PhraseNotes.SelectedItem as NoteChoice)?.Note;
-        OrnamentControls.IsEnabled = selected?.IsEditable == true;
+        RecordingMelodyReview visible = VisibleReview;
+        OrnamentControls.IsEnabled = selected?.IsEditable == true && ReferenceEquals(visible, _review);
         if (selected is null)
         {
             SelectedSwaraGlyph.Content = null;
@@ -146,11 +224,11 @@ public partial class MelodyPhraseWindow : Window
         }
         else
         {
-            SwaraEvent note = _review.CurrentNote(selected.Index);
+            SwaraEvent note = visible.CurrentNote(selected.Index);
             SelectedSwaraGlyph.Content = SwaraGlyph.Create(note, 34);
-            RecordingMelodyNote? target = _review.CurrentMeendTarget(selected.Index);
+            RecordingMelodyNote? target = visible.CurrentMeendTarget(selected.Index);
             List<MeendChoice> destinations = [new("No meend", null)];
-            foreach (RecordingMelodyNote end in _review.MeendTargets(selected.Index))
+            foreach (RecordingMelodyNote end in visible.MeendTargets(selected.Index))
                 destinations.Add(new MeendChoice($"{PitchLabel(end.Original.Pitch!.Value)} · {end.Start:0.00} s", end.Index));
             MeendChoice? current = destinations.FirstOrDefault(choice => choice.Index == target?.Index);
             if (current is null || (target is null && (note.MeendToNext || note.MeendTargetId.HasValue)))
@@ -168,21 +246,25 @@ public partial class MelodyPhraseWindow : Window
 
     private void MeendChoice_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && PhraseNotes.SelectedItem is NoteChoice { Note.IsEditable: true } row
+        if (!_updating && ReferenceEquals(VisibleReview, _review) && PhraseNotes.SelectedItem is NoteChoice { Note.IsEditable: true } row
             && MeendChoiceBox.SelectedItem is MeendChoice choice)
         {
             _review.SetMeend(row.Note.Index, choice.Index);
+            UpdateCleanup();
             RefreshNotes(row.Note.Index);
+            RestartAudition();
         }
     }
 
     private void KanChoice_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && PhraseNotes.SelectedItem is NoteChoice { Note.IsEditable: true } row
+        if (!_updating && ReferenceEquals(VisibleReview, _review) && PhraseNotes.SelectedItem is NoteChoice { Note.IsEditable: true } row
             && KanChoiceBox.SelectedItem is KanChoice choice)
         {
             _review.SetKan(row.Note.Index, choice.Pitch);
+            UpdateCleanup();
             RefreshNotes(row.Note.Index);
+            RestartAudition();
         }
     }
 
@@ -253,118 +335,12 @@ public partial class MelodyPhraseWindow : Window
             Seek(PhraseSeek.Value);
     }
 
-    private void Seek(double time)
-    {
-        bool resume = _audio is not null;
-        StopAudio();
-        SetCursor(time);
-        if (resume && _cursor < _to - TimeTolerance)
-            StartAudio(_cursor);
-    }
-
-    private void SetCursor(double time)
-    {
-        _cursor = Math.Clamp(time, _from, _to);
-        _settingCursor = true;
-        PhraseSeek.Value = _cursor;
-        _settingCursor = false;
-        CursorLabel.Text = $"{_cursor:0.00} s";
-        _playhead.X1 = _playhead.X2 = X(_cursor);
-    }
-
-    private void PlayPhrase_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (_audio is not null)
-            {
-                SetCursor(_audio.Position);
-                StopAudio();
-            }
-            else
-                StartAudio(_cursor >= _to - TimeTolerance ? _from : _cursor);
-        }
-        catch (Exception error) when (IsPlaybackError(error))
-        {
-            PlaybackFailed(error);
-        }
-    }
-
-    private void StartAudio(double time)
-    {
-        try
-        {
-            int generation = ++_generation;
-            _audio = new RecordingAudioPlayback(_audioPath, time, _to, .8f, error => Dispatcher.BeginInvoke(() =>
-            {
-                if (generation == _generation)
-                    PlaybackFailed(error);
-            }), _createOutput);
-            _audio.Play();
-            SetCursor(time);
-            _clock.Start();
-            PlayPhraseButton.Content = "Ⅱ  _Pause phrase";
-        }
-        catch (Exception error) when (IsPlaybackError(error))
-        {
-            PlaybackFailed(error);
-        }
-    }
-
-    internal void UpdateAudition()
-    {
-        if (_audio is not { } audio || PhraseSeek.IsMouseCaptureWithin)
-            return;
-
-        try
-        {
-            if (audio.Playing && audio.Position < _to)
-            {
-                SetCursor(audio.Position);
-                return;
-            }
-            StopAudio();
-            if (LoopPhraseBox.IsChecked == true)
-                StartAudio(_from);
-            else
-                SetCursor(_to);
-        }
-        catch (Exception error) when (IsPlaybackError(error))
-        {
-            PlaybackFailed(error);
-        }
-    }
-
-    private void StopAudio()
-    {
-        _clock.Stop();
-        _generation++;
-        RecordingAudioPlayback? audio = _audio;
-        _audio = null;
-        audio?.Dispose();
-        PlayPhraseButton.Content = "▶  P_lay phrase";
-    }
-
-    private void PlaybackFailed(Exception error)
-    {
-        StopAudio();
-        ReviewStatus.Text = $"Could not play this phrase. {error.Message}";
-    }
-
-    private static bool IsPlaybackError(Exception error) => error is IOException or ArgumentException
-        or InvalidOperationException or UnauthorizedAccessException or COMException or NAudio.MmException;
-
     private static string PitchLabel(SwaraPitch pitch) => $"{pitch.Swara} · {pitch.Saptak}";
 
     private void Apply_Click(object sender, RoutedEventArgs e) => DialogResult = true;
 
-    protected override void OnClosed(EventArgs e)
-    {
-        StopAudio();
-        base.OnClosed(e);
-    }
-
     private sealed record NoteChoice(RecordingMelodyNote Note, string Label);
     private sealed record MeendChoice(string Label, int? Index);
     private sealed record KanChoice(string Label, SwaraPitch? Pitch);
+    private sealed record LimitChoice(string Label, int? Limit);
 }
