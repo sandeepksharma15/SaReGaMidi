@@ -8,7 +8,7 @@ namespace SaReGaMidi.UI;
 
 internal sealed class StemPlayback
 {
-    private StemMix _mix = new();
+    private StemMix _mix;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(60) };
     private readonly Func<IWavePlayer> _createOutput;
     private IWavePlayer? _output;
@@ -16,8 +16,9 @@ internal sealed class StemPlayback
     private bool _accompaniment;
     private int _origin;
 
-    internal StemPlayback(Func<IWavePlayer>? createOutput = null)
+    internal StemPlayback(Func<IWavePlayer>? createOutput = null, WaveFormat? format = null)
     {
+        _mix = new StemMix(format);
         _createOutput = createOutput ?? (() => new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 });
         _clock.Tick += (_, _) =>
         {
@@ -36,7 +37,7 @@ internal sealed class StemPlayback
     internal event EventHandler? Changed;
     internal event Action<Exception>? Failed;
 
-    internal double Duration => _mix.Frames / (double)DemucsSeparation.SampleRate;
+    internal double Duration => _mix.Frames / (double)_mix.WaveFormat.SampleRate;
 
     internal double Position { get; private set; }
 
@@ -82,7 +83,7 @@ internal sealed class StemPlayback
         if (_output is not null)
             CloseOutput();
 
-        _origin = Math.Clamp((int)Math.Round(seconds * DemucsSeparation.SampleRate), 0, _mix.Frames);
+        _origin = Math.Clamp((int)Math.Round(seconds * _mix.WaveFormat.SampleRate), 0, _mix.Frames);
         if (_origin == _mix.Frames)
         {
             _accompaniment = false;
@@ -104,7 +105,7 @@ internal sealed class StemPlayback
     {
         Stop();
         _mix.Dispose();
-        _mix = new StemMix();
+        _mix = new StemMix(_mix.WaveFormat);
     }
 
     private void UpdateOutput()
@@ -169,7 +170,7 @@ internal sealed class StemPlayback
 
     private void RaiseChanged()
     {
-        Position = AudibleFrame / (double)DemucsSeparation.SampleRate;
+        Position = AudibleFrame / (double)_mix.WaveFormat.SampleRate;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }

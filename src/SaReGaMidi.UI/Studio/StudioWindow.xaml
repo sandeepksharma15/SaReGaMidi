@@ -341,6 +341,32 @@
                                 <StackPanel x:Name="WizardPreparation" Visibility="Collapsed">
                                     <TextBlock x:Name="WizardPreparationFormat" Style="{StaticResource MutedText}" Margin="0,0,0,10" />
                                     <local:RecordingPreview x:Name="WizardOriginal" PlotHeight="84" AutomationProperties.Name="Original recording preview" />
+                                    <StackPanel x:Name="PreparationOptions" Visibility="Collapsed">
+                                        <TextBlock x:Name="PreparationQualityText" Style="{StaticResource MutedText}" Margin="0,0,0,12"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock Text="Optional cleanup" Style="{StaticResource PanelHeading}" />
+                                        <WrapPanel Margin="0,0,0,8">
+                                            <CheckBox x:Name="RemoveDcBox" Content="Remove _DC offset" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                      Checked="CleanupOptions_Changed" Unchecked="CleanupOptions_Changed" />
+                                            <Label Content="_Hum filter" Target="{Binding ElementName=HumFilterBox}" VerticalAlignment="Center" />
+                                            <ComboBox x:Name="HumFilterBox" SelectedIndex="0" SelectionChanged="CleanupOptions_Changed"
+                                                      Width="115" Margin="0,0,10,0">
+                                                <ComboBoxItem Content="Off" />
+                                                <ComboBoxItem Content="50 Hz" />
+                                                <ComboBoxItem Content="60 Hz" />
+                                            </ComboBox>
+                                            <Button x:Name="PreviewCleanupButton" Content="_Preview cleanup" Click="PreviewCleanup_Click" />
+                                        </WrapPanel>
+                                        <WrapPanel Margin="0,2,0,8">
+                                            <RadioButton x:Name="PreparationBefore" Content="Before · _Original" GroupName="PreparationVersion"
+                                                         IsChecked="True" Checked="PreparationVersion_Changed" Margin="0,0,16,0" />
+                                            <RadioButton x:Name="PreparationAfter" Content="After · _Cleaned" GroupName="PreparationVersion"
+                                                         Checked="PreparationVersion_Changed" />
+                                        </WrapPanel>
+                                        <local:RecordingPreview x:Name="PreparationComparison" PlotHeight="88"
+                                                                AutomationProperties.Name="Preparation before and after preview" />
+                                        <CheckBox x:Name="UseCleanupBox" Content="_Use cleanup for processing" Margin="0,12,0,0" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel x:Name="WizardStemPreviews" Visibility="Collapsed">
                                     <Border x:Name="WizardTablaRecovery" Style="{StaticResource Card}" Visibility="Collapsed"

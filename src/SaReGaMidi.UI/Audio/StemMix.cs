@@ -14,10 +14,11 @@ internal enum StemChannels
     Drums = 2,
     Bass = 4,
     Other = 8,
+    Recording = 16,
     Accompaniment = Bass | Other
 }
 
-internal sealed class StemMix : ISampleProvider, IDisposable
+internal sealed class StemMix(WaveFormat? format = null) : ISampleProvider, IDisposable
 {
     private readonly object _gate = new();
     private readonly Dictionary<StemChannels, DemucsStemWave> _sources = [];
@@ -25,7 +26,7 @@ internal sealed class StemMix : ISampleProvider, IDisposable
     private StemChannels _playing;
     private int _frame;
 
-    public WaveFormat WaveFormat => DemucsStemWave.Format;
+    public WaveFormat WaveFormat { get; } = format ?? DemucsStemWave.Format;
 
     internal int Frames { get; private set; }
 
@@ -44,7 +45,7 @@ internal sealed class StemMix : ISampleProvider, IDisposable
         try
         {
             foreach ((StemChannels channel, string path) in sources)
-                opened.Add(channel, new DemucsStemWave(path));
+                opened.Add(channel, new DemucsStemWave(path, WaveFormat));
 
             lock (_gate)
             {
@@ -84,7 +85,9 @@ internal sealed class StemMix : ISampleProvider, IDisposable
     {
         lock (_gate)
         {
-            int count = Math.Min(buffer.Length, Frames - _frame);
+            int channels = WaveFormat.Channels;
+            int frameCount = Math.Min(buffer.Length / channels, Math.Max(0, Frames - _frame));
+            int count = frameCount * channels;
             if (count == 0)
                 return 0;
 
@@ -107,7 +110,7 @@ internal sealed class StemMix : ISampleProvider, IDisposable
             for (int i = 0; i < count; i++)
                 destination[i] = Math.Clamp(destination[i] * 0.65f, -1, 1);
 
-            _frame += count;
+            _frame += frameCount;
             return count;
         }
     }

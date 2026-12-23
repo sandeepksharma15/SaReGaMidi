@@ -119,11 +119,17 @@ public partial class StudioWindow
             switch (step)
             {
                 case RecordingStep.Preparation:
-                    await job.PrepareAsync(progress, cancellation.Token);
-                    cancellation.Token.ThrowIfCancellationRequested();
-                    _ = WizardOriginal.SetSourceAsync(job.CachedSource, _trackInfo!.Duration);
+                    if (job.Quality is null)
+                    {
+                        await job.CheckPreparationAsync(_trackInfo!.Channels, progress, cancellation.Token);
+                        OpenPreparationComparison(job);
+                        StatusText.Text = "Recording checks complete. Preview optional cleanup or continue.";
+                        break;
+                    }
+                    bool useCleanup = CleanupMatchesOptions && UseCleanupBox.IsChecked == true;
+                    job.ChoosePreparedSource(useCleanup);
                     _nextRecordingStep = job.IsMixed ? RecordingStep.Separation : RecordingStep.Analysis;
-                    StatusText.Text = "The local source copy is ready.";
+                    StatusText.Text = useCleanup ? "The cleaned recording is ready for processing." : "The original recording is ready for processing.";
                     break;
                 case RecordingStep.Separation:
                     await job.SeparateAsync(progress, cancellation.Token);
@@ -232,7 +238,7 @@ public partial class StudioWindow
         StageTitle.Text = _liveStages[index];
         StageDetail.Text = step switch
         {
-            RecordingStep.Preparation => "Listen to the source and check its format before creating a local working copy.",
+            RecordingStep.Preparation => "Check the recording for clipping, channel levels and hum before choosing optional cleanup.",
             RecordingStep.Separation when mixed => "Play any combination of stems on a shared timeline. Use any waveform to seek and check your melody lead.",
             RecordingStep.Separation => "Solo and isolated recordings go directly to musical analysis.",
             RecordingStep.Analysis => "Build a draft of the pulse, Sa, melody, and accompaniment from the chosen lead and available rhythm evidence.",
@@ -242,9 +248,10 @@ public partial class StudioWindow
         if (_trackInfo is { } info)
         {
             string input = mixed ? $"Separation uses stereo at {DemucsSeparation.SampleRate / 1000d:0.##} kHz. " : string.Empty;
-            WizardPreparationFormat.Text = $"{FormatRecordingDetails(info)}\n{input}Analysis uses mono at {RecordingTranscription.SampleRate / 1000d:0.##} kHz. The working copy preserves the source audio.";
+            WizardPreparationFormat.Text = $"{FormatRecordingDetails(info)}\n{input}Analysis uses mono at {RecordingTranscription.SampleRate / 1000d:0.##} kHz.";
         }
         WizardPreparation.Visibility = step == RecordingStep.Preparation ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePreparationControls(running);
         WizardStemPreviews.Visibility = step == RecordingStep.Separation && mixed ? Visibility.Visible : Visibility.Collapsed;
         bool allStemsReady = mixed && _nextRecordingStep >= RecordingStep.Analysis;
         WizardTablaRecovery.Visibility = allStemsReady ? Visibility.Visible : Visibility.Collapsed;
@@ -261,7 +268,7 @@ public partial class StudioWindow
             : _flow.Job == StudioJobState.Cancelled ? "_Retry this step →"
             : step switch
             {
-                RecordingStep.Preparation => "_Prepare local copy →",
+                RecordingStep.Preparation => _liveJob?.Quality is null ? "_Check recording" : "_Confirm preparation →",
                 RecordingStep.Separation => "_Separate sources →",
                 RecordingStep.Analysis => "_Analyze recording →",
                 _ => "_Review musical map →"
@@ -385,6 +392,7 @@ public partial class StudioWindow
     private void StopWizardPreviews()
     {
         WizardOriginal.Stop();
+        _preparationPlayback?.Stop();
         _stemPlayback.Stop();
     }
 
@@ -392,6 +400,7 @@ public partial class StudioWindow
     {
         _stemPlayback.Clear();
         WizardOriginal.ClearSource();
+        ResetPreparationComparison();
         foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
             StemPreview(stem).Player.ClearSource();
         _tablaReady = false;

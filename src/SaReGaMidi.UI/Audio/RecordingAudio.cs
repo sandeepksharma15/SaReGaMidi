@@ -13,6 +13,15 @@ internal static class RecordingAudio
     internal static float[] Decode(string path, int sampleRate, int channels, int maximumMinutes,
         CancellationToken cancellationToken)
     {
+        List<float> samples = [];
+        ReadBlocks(path, sampleRate, channels, maximumMinutes, cancellationToken,
+            (buffer, count) => samples.AddRange(buffer.AsSpan(0, count)));
+        return samples.ToArray();
+    }
+
+    internal static void ReadBlocks(string path, int sampleRate, int channels, int maximumMinutes,
+        CancellationToken cancellationToken, Action<float[], int> consume)
+    {
         MediaFoundationApi.Startup();
         using MediaFoundationReader reader = new(path);
         using MediaFoundationResampler resampler = new(reader,
@@ -21,19 +30,26 @@ internal static class RecordingAudio
             ResamplerQuality = 60
         };
 
-        byte[] buffer = new byte[8192];
-        List<float> samples = [];
-        int count;
-        while ((count = resampler.Read(buffer.AsSpan())) > 0)
+        float[] samples = new float[2048 * channels];
+        Span<byte> buffer = MemoryMarshal.AsBytes(samples.AsSpan());
+        int total = 0;
+        int bytes;
+        while ((bytes = resampler.Read(buffer)) > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (float sample in MemoryMarshal.Cast<byte, float>(buffer.AsSpan(0, count)))
-                samples.Add(float.IsFinite(sample) ? sample : 0);
-
-            if (samples.Count > sampleRate * channels * 60 * maximumMinutes)
+            if (bytes % (sizeof(float) * channels) != 0)
+                throw new InvalidDataException("The decoder returned a partial audio frame.");
+            int count = bytes / sizeof(float);
+            total += count;
+            if (total > sampleRate * channels * 60 * maximumMinutes)
                 throw new InvalidDataException($"Choose a recording of {maximumMinutes} minutes or less for this import mode.");
+            for (int i = 0; i < count; i++)
+            {
+                if (!float.IsFinite(samples[i]))
+                    samples[i] = 0;
+            }
+            consume(samples, count);
         }
-        return samples.ToArray();
     }
     internal static void WriteStem(string path, float[] samples, CancellationToken token)
     {

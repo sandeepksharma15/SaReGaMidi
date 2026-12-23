@@ -60,6 +60,8 @@ The recording wizard has explicit preparation, separation, and musical analysis 
 
 Source Separation auditions the local Demucs stems on a shared sample timeline. Optional tabla recovery transfers likely attacks from Bass and Other into Drums while preserving their summed audio. The A/B selector switches audition sources at the same playhead. A separate opt-in uses the recovered stems for analysis and for the saved recording workspace.
 
+Import & Preparation checks decoded peaks, channel balance, DC offset and possible mains hum. Before/after auditions share a 44.1 kHz sample timeline and preserve mono or stereo. DC correction and a narrow 50 or 60 Hz notch are opt-in, with no trimming or level normalization. A confirmed prepared WAV feeds separation and analysis and is saved beside the unmodified source. Later lead analysis reuses that prepared WAV where available.
+
 Recording source-time anchors are optional score data keyed to written maatras and fractions. Original and stem playback drive the transport from the local audio device position. Score-only playback uses the same source coordinates. Preserve source durations in recording MIDI using tempo events between anchors. Retain existing scan and older recording score formats.
 
 Lead changes reuse the original or completed local stems and quantize onto the saved recording time map. Sa and its cents offset define the reference tone. Relabelling preserves MIDI pitches, and transposition is explicit. Drone detection is optional and conservative. Keep the raw bass alongside derived moving-bass and drone files, and write their distinct MIDI roles using the existing source timing.

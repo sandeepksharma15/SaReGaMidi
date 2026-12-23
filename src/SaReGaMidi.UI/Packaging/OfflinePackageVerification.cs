@@ -63,11 +63,22 @@ internal static class OfflinePackageVerification
 
             using (RecordingAnalysisJob solo = new(source, Path.Combine(files.Folder, "solo-cache"), null))
             {
-                CompositionScore score = await solo.RunAsync(new Progress<RecordingProgress>(), CancellationToken.None);
+                Progress<RecordingProgress> progress = new();
+                await solo.CheckPreparationAsync(1, progress, CancellationToken.None);
+                await solo.PreviewCleanupAsync(1, new RecordingCleanup(true, 50), CancellationToken.None);
+                solo.ChoosePreparedSource(true);
+                CompositionScore score = await solo.RunAsync(progress, CancellationToken.None);
                 CompositionWorkspace saved = await solo.SaveAsync(files.Folder, score, CancellationToken.None);
                 Require(ExportMidi(saved, await LoadScoreAsync(saved)).Tracks == 1, "Solo recording needs one MIDI track.");
+                string original = saved.RecordingPath!;
+                string prepared = RecordingAnalysisJob.ResolveLeadPath(original, RecordingLead.Original);
+                Require(File.ReadAllBytes(original).SequenceEqual(File.ReadAllBytes(source))
+                    && prepared != original && File.Exists(prepared), "Saving the cleaned version changed or lost the original.");
+                using WaveFileReader originalWave = new(original);
+                using WaveFileReader preparedWave = new(prepared);
+                Require(originalWave.TotalTime == preparedWave.TotalTime, "Preparation moved the source timeline.");
             }
-            checks.Add(new Check("Media Foundation and solo recording workflow", step.Elapsed.TotalSeconds));
+            checks.Add(new Check("Media Foundation, solo cleanup and preserved original", step.Elapsed.TotalSeconds));
 
             step.Restart();
             string models = Path.Combine(AppContext.BaseDirectory, "Models");
@@ -76,6 +87,8 @@ internal static class OfflinePackageVerification
             {
                 CompositionScore score = await mixed.RunAsync(new Progress<RecordingProgress>(), CancellationToken.None);
                 CompositionWorkspace saved = await mixed.SaveAsync(files.Folder, score, CancellationToken.None);
+                Require(RecordingAnalysisJob.SavedPreparedPath(saved.RecordingPath!) is null,
+                    "A mixed workspace saved cleanup without user approval.");
                 foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
                 {
                     string path = Path.Combine(Path.GetDirectoryName(saved.RecordingPath)!, $"{DemucsSeparation.StemName(stem)}.wav");
@@ -89,7 +102,7 @@ internal static class OfflinePackageVerification
 
             step.Restart();
             await VerifyRecordingWizardAsync(files.Folder, source);
-            checks.Add(new Check("Recording wizard, synchronized stem joins and percussion/accompaniment A/B PCM",
+            checks.Add(new Check("Preparation checks, aligned cleanup A/B, synchronized stems and tabla A/B",
                 step.Elapsed.TotalSeconds));
 
             step.Restart();
@@ -213,6 +226,18 @@ internal static class OfflinePackageVerification
                 "The wizard did not wait at preparation.");
 
             await studio.ContinueRecordingWizardAsync();
+            Require(studio.StageTitle.Text == "Import & preparation" && studio.StageProgress.Value == 0
+                && studio.PreparationOptions.Visibility == Visibility.Visible && studio.UseCleanupBox.IsChecked == false,
+                "Checking the recording must keep the wizard at the preparation checkpoint.");
+            studio.RemoveDcBox.IsChecked = true;
+            studio.HumFilterBox.SelectedIndex = 1;
+            await studio.PreviewWizardCleanupAsync();
+            Require(studio.PreparationAfter.IsEnabled && studio.UseCleanupBox.IsEnabled && studio.UseCleanupBox.IsChecked == false,
+                "Preparation cleanup could not be previewed separately from applying it.");
+            VerifyPreparationControls(studio, () => output ?? throw new InvalidDataException("Preparation playback did not start."));
+            studio.UseCleanupBox.IsChecked = true;
+
+            await studio.ContinueRecordingWizardAsync();
             await studio.ContinueRecordingWizardAsync();
             Require(studio.StageTitle.Text == "Source separation" && studio.StageProgress.Value == 1
                 && studio.WizardVocals.Visibility == Visibility.Collapsed, "Separation started before the second checkpoint was approved.");
@@ -244,11 +269,30 @@ internal static class OfflinePackageVerification
             Require(studio.ReviewPanel.Visibility == Visibility.Visible
                 && studio.LeadBox.SelectedItem is RecordingLeadOption { Source: RecordingLead.Other },
                 "Musical review did not use the lead chosen in the wizard.");
+
         }
         finally
         {
             studio.Close();
         }
+    }
+
+    private static void VerifyPreparationControls(StudioWindow studio, Func<VerificationOutput> output)
+    {
+        RecordingPreview preview = studio.PreparationComparison;
+        preview.PositionSlider.Value = .25;
+        Click(preview.PlayButton);
+        VerificationOutput active = output();
+        active.Read(DemucsSeparation.SampleRate / 4);
+        studio.PreparationAfter.IsChecked = true;
+        Require(ReferenceEquals(active, output()) && Math.Abs(preview.PositionSlider.Value - .5) < 1e-6,
+            "Switching to the cleaned preview moved the playhead.");
+        short[] continuous = active.Read(1024);
+        Click(preview.StopButton);
+        preview.PositionSlider.Value = .5;
+        Click(preview.PlayButton);
+        Require(continuous.SequenceEqual(output().Read(1024)), "The cleaned preview rendered different frames after a seek.");
+        Click(preview.StopButton);
     }
 
     private static void VerifyStemControls(StudioWindow studio, Func<VerificationOutput> output)

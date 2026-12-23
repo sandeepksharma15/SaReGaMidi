@@ -276,7 +276,10 @@ public partial class StudioWindow
         }))
             issue ??= "Local stem models are missing. Use the complete offline build or restore the repository’s Git LFS files.";
 
-        long estimated = 2 * info.Bytes + (solo ? 0 : (long)(8 * sizeof(float) * DemucsSeparation.SampleRate * info.Duration.TotalSeconds));
+        int previewChannels = Math.Clamp(info.Channels, 1, 2);
+        int stemCopies = solo ? 0 : 8;
+        long estimated = 2 * info.Bytes + (long)((previewChannels + stemCopies) * sizeof(float)
+            * DemucsSeparation.SampleRate * info.Duration.TotalSeconds);
         string available = string.Empty;
         try
         {

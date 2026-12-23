@@ -53,6 +53,7 @@ public partial class StudioWindow : Window
     internal StudioWindow(string workFolder, bool demo = false, Func<NAudio.Wave.IWavePlayer>? createStemOutput = null)
     {
         _demo = demo;
+        _createAuditionOutput = createStemOutput;
         _stemPlayback = new StemPlayback(createStemOutput);
         InitializeComponent();
         AppVersion.Text = App.VersionLabel;

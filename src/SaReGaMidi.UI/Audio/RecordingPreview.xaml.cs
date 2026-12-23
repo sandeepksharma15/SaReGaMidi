@@ -49,12 +49,19 @@ public partial class RecordingPreview : UserControl
 
     internal void SharePlayback(StemPlayback playback, StemChannels channel)
     {
+        if (_stemPlayback is not null)
+            _stemPlayback.Changed -= SharedPlayback_Changed;
         _stemPlayback = playback;
         _channel = channel;
-        playback.Changed += (_, _) => UpdateSharedPosition();
-        StopButton.Content = "_Stop all";
-        AutomationProperties.SetName(StopButton, "Stop all stems");
+        playback.Changed += SharedPlayback_Changed;
+        if (channel != StemChannels.Recording)
+        {
+            StopButton.Content = "_Stop all";
+            AutomationProperties.SetName(StopButton, "Stop all stems");
+        }
     }
+
+    private void SharedPlayback_Changed(object? sender, EventArgs e) => UpdateSharedPosition();
 
     internal async Task SetSourceAsync(string path, TimeSpan duration)
     {

@@ -164,6 +164,8 @@ public partial class TranscriptionWindow : Window
     {
         string folder = Path.GetDirectoryName(recording)!;
         List<RecordingSource> sources = [new("Original recording", recording)];
+        if (RecordingAnalysisJob.SavedPreparedPath(recording) is string prepared)
+            sources.Add(new RecordingSource("Prepared recording", prepared));
         foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
         {
             string path = Path.Combine(folder, $"{DemucsSeparation.StemName(stem)}.wav");

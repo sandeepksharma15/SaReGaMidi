@@ -37,8 +37,14 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     private string? _tablaFolder;
     private int _tablaAttacks;
     private bool _useTablaRecovery;
+    private bool _usePreparedSource;
 
     internal string CachedSource => Path.Combine(cache, "original", Path.GetFileName(input));
+    internal string PreparationBefore => Path.Combine(cache, "preparation-before.wav");
+    internal RecordingQuality? Quality { get; private set; }
+    internal string? CleanupPreview { get; private set; }
+    internal RecordingCleanup? PreviewCleanupOptions { get; private set; }
+    private string AnalysisSource => _usePreparedSource ? CleanupPreview! : CachedSource;
     internal bool IsMixed => modelFolder is not null;
     internal string StemPath(RecordingStem stem) => Path.Combine(cache, $"{DemucsSeparation.StemName(stem)}.wav");
     internal string ComparisonStemPath(RecordingStem stem, bool recovered) =>
@@ -93,7 +99,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             {
                 RecordingLead.Vocals when IsMixed => ActiveStemPath(RecordingStem.Vocals),
                 RecordingLead.Other when IsMixed => ActiveStemPath(RecordingStem.Other),
-                RecordingLead.Original => CachedSource,
+                RecordingLead.Original => AnalysisSource,
                 _ => throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead))
             };
             float[] audio = _decode(path, RecordingTranscription.SampleRate, 1, IsMixed ? 10 : 30, token);
@@ -104,8 +110,60 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     {
         RecordingLead.Vocals => Path.Combine(Path.GetDirectoryName(original)!, "vocals.wav"),
         RecordingLead.Other => Path.Combine(Path.GetDirectoryName(original)!, "other.wav"),
-        _ => original
+        _ => SavedPreparedPath(original) ?? original
     };
+
+    internal static string? SavedPreparedPath(string original)
+    {
+        string path = Path.Combine(Path.GetDirectoryName(original)!, RecordingPreparation.PreparedFile);
+        return File.Exists(path) ? path : null;
+    }
+
+    internal async Task CheckPreparationAsync(int channels, IProgress<RecordingProgress> progress, CancellationToken token)
+    {
+        if (Quality is not null)
+            return;
+
+        await PrepareAsync(progress, token).ConfigureAwait(false);
+        progress.Report(new RecordingProgress(0, "Checking levels, channels and possible hum."));
+        Quality = await Task.Run(() => RecordingPreparation.Check(CachedSource, PreparationBefore,
+            RecordingPreparation.PreviewFormat(channels), IsMixed ? 10 : 30, token), token).ConfigureAwait(false);
+    }
+
+    internal Task PreviewCleanupAsync(int channels, RecordingCleanup options, CancellationToken token)
+        => Task.Run(() =>
+        {
+            RecordingQuality quality = Quality ?? throw new InvalidOperationException("Check the recording before preparing cleanup.");
+            if (PreviewCleanupOptions == options)
+                return;
+
+            string path = Path.Combine(cache, $"preparation-{Guid.NewGuid():N}.wav");
+            RecordingPreparation.Clean(PreparationBefore, path, RecordingPreparation.PreviewFormat(channels), quality, options, token);
+            string? previous = CleanupPreview;
+            CleanupPreview = path;
+            PreviewCleanupOptions = options;
+            if (previous is not null)
+            {
+                try
+                {
+                    File.Delete(previous);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // A waveform reader may still be closing. The studio cache owns the file.
+                }
+            }
+        }, token);
+
+    internal void ChoosePreparedSource(bool useCleanup)
+    {
+        if (useCleanup && CleanupPreview is null)
+            throw new InvalidOperationException("Preview the cleanup before using it for processing.");
+        if (_separated || _analysisLead is not null)
+            throw new InvalidOperationException("Choose the preparation before processing the recording.");
+
+        _usePreparedSource = useCleanup;
+    }
 
     internal void SetPaused(bool paused)
     {
@@ -150,7 +208,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
         if (modelFolder is null || _separated)
             return;
 
-        _stereo ??= _decode(CachedSource, DemucsSeparation.SampleRate, 2, 10, token);
+        _stereo ??= _decode(AnalysisSource, DemucsSeparation.SampleRate, 2, 10, token);
         int number = 0;
         foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
         {
@@ -196,7 +254,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             return _draft;
 
         int limit = IsMixed ? 10 : 30;
-        _pulse ??= _decode(CachedSource, RecordingTranscription.SampleRate, 1, limit, token);
+        _pulse ??= _decode(AnalysisSource, RecordingTranscription.SampleRate, 1, limit, token);
         Dictionary<RecordingStem, float[]>? parts = null;
         float[] melody = _pulse;
         if (IsMixed)
@@ -283,6 +341,9 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     internal Task<CompositionWorkspace> SaveAsync(string workFolder, CompositionScore reviewed, CancellationToken cancellationToken)
         => CompositionWorkspace.ImportRecordingAsync(workFolder, CachedSource, (destination, token) =>
         {
+            if (_usePreparedSource)
+                CopyAtomicAsync(AnalysisSource, Path.Combine(Path.GetDirectoryName(destination)!, RecordingPreparation.PreparedFile), token)
+                    .GetAwaiter().GetResult();
             if (IsMixed)
             {
                 foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
