@@ -100,6 +100,34 @@ public sealed class CompositionWorkspaceTests
         }
     }
 
+    [Fact]
+    public async Task DeleteSaved_WithLockedFile_CanRetryAfterItCloses()
+    {
+        DirectoryInfo root = Directory.CreateTempSubdirectory("SaReGaMidi-workspaces-");
+        try
+        {
+            string original = Path.Combine(root.FullName, "original.wav");
+            await File.WriteAllTextAsync(original, "fixture", TestContext.Current.CancellationToken);
+            string work = Path.Combine(root.FullName, "work");
+            CompositionWorkspace saved = await ImportRecordingFixtureAsync(work, original);
+            string artifact = Path.Combine(saved.FolderPath, "artifacts", "generated.mid");
+
+            using (FileStream locked = File.Create(artifact))
+            {
+                Assert.ThrowsAny<IOException>(() => CompositionWorkspace.DeleteSaved(work, saved.FolderPath));
+                Assert.Equal(saved.FolderPath, Assert.Single(CompositionWorkspace.ListSaved(work)).Folder);
+            }
+
+            CompositionWorkspace.DeleteSaved(work, saved.FolderPath);
+
+            Assert.False(Directory.Exists(saved.FolderPath));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private static SourcePage CreatePage(string folder)
     {
         string image = Path.Combine(folder, "page.png");

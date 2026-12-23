@@ -165,21 +165,21 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         return latest is null ? null : Open(latest);
     }
 
-    internal static bool IsSameFolder(string? first, string second)
+    internal static bool IsSamePath(string? first, string second)
     {
-        return first is not null && Path.IsPathFullyQualified(first) && string.Equals(NormalizeFolder(first), NormalizeFolder(second),
+        return first is not null && Path.IsPathFullyQualified(first) && string.Equals(NormalizePath(first), NormalizePath(second),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
-    private static string NormalizeFolder(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
     internal static void DeleteSaved(string workFolder, string folderPath)
     {
         if (!Path.IsPathFullyQualified(folderPath))
             throw new InvalidDataException("The workspace path is invalid.");
 
-        string folder = NormalizeFolder(folderPath);
-        if (!IsSameFolder(Path.GetDirectoryName(folder), workFolder) || IsStagingFolder(folder))
+        string folder = NormalizePath(folderPath);
+        if (!IsSamePath(Path.GetDirectoryName(folder), workFolder) || IsStagingFolder(folder))
             throw new InvalidDataException("Select a saved workspace in the configured work folder.");
 
         string manifestPath = Path.Combine(folder, "composition.json");
@@ -191,7 +191,19 @@ internal sealed record CompositionWorkspace(string FolderPath, IReadOnlyList<Sou
         if (manifest is not { Version: 1, Pages.Count: > 0 } and not { Version: 2, Recording: not null })
             throw new InvalidDataException("The folder does not contain a supported workspace manifest.");
 
-        Directory.Delete(folder, recursive: true);
+        // Keep the manifest until the other files are gone so a blocked delete can be retried from the list.
+        foreach (string entry in Directory.EnumerateFileSystemEntries(folder))
+        {
+            if (IsSamePath(entry, manifestPath))
+                continue;
+
+            if ((File.GetAttributes(entry) & FileAttributes.Directory) != 0)
+                Directory.Delete(entry, recursive: true);
+            else
+                File.Delete(entry);
+        }
+        File.Delete(manifestPath);
+        Directory.Delete(folder);
     }
 
     internal static CompositionWorkspace Open(string folderPath)

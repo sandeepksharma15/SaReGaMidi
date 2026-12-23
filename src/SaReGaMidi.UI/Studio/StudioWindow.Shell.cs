@@ -105,7 +105,7 @@ public partial class StudioWindow
         {
             StopAudition();
             await Task.Run(() => CompositionWorkspace.DeleteSaved(workFolder, selected.Folder));
-            if (CompositionWorkspace.IsSameFolder(_workspace?.FolderPath, selected.Folder))
+            if (CompositionWorkspace.IsSamePath(_workspace?.FolderPath, selected.Folder))
             {
                 _workspace = null;
                 _pages.Clear();
@@ -122,7 +122,7 @@ public partial class StudioWindow
 
             StatusText.Text = $"Deleted workspace “{selected.Title}”.";
             if (Application.Current is App application
-                && CompositionWorkspace.IsSameFolder(application.Settings.PreviousWorkspace, selected.Folder))
+                && CompositionWorkspace.IsSamePath(application.Settings.PreviousWorkspace, selected.Folder))
             {
                 try
                 {
