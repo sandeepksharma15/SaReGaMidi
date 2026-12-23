@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace SaReGaMidi.UI;
 
@@ -63,6 +64,7 @@ public partial class StudioWindow
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         StopAudition();
+        SourcePreview.Stop();
         App application = (App)Application.Current;
         SettingsWindow dialog = new(application) { Owner = this };
         if (dialog.ShowDialog() == true)
@@ -78,7 +80,7 @@ public partial class StudioWindow
 
     private async void DeleteWorkspace_Click(object sender, RoutedEventArgs e)
     {
-        if (_demo || _busy || _liveCancellation is not null || RecentList.SelectedItem is not WorkspaceListing selected)
+        if (_demo || _busy || _liveCancellation is not null || sender is not Button { DataContext: WorkspaceListing selected })
             return;
 
         MessageBoxResult confirmation = MessageBox.Show(this,

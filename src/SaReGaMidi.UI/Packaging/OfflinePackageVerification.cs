@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using NAudio.Midi;
@@ -48,6 +49,10 @@ internal static class OfflinePackageVerification
 
             string full = Path.Combine(files.Folder, "fixture.wav");
             StudioFixtures.WriteAudition(full, "mix");
+            step.Restart();
+            await VerifyRecordingPreviewAsync(full);
+            checks.Add(new Check("Decoded recording waveform and seek controls", step.Elapsed.TotalSeconds));
+
             step.Restart();
             float[] audio = RecordingAudio.Decode(full, DemucsSeparation.SampleRate, 1, 1, CancellationToken.None);
             const int length = DemucsSeparation.SampleRate * 2;
@@ -109,21 +114,25 @@ internal static class OfflinePackageVerification
         {
             FrameworkElement layout = (FrameworkElement)studio.Content;
             studio.RecentList.ItemsSource = Enumerable.Range(1, 20)
-                .Select(index => new WorkspaceListing(workFolder, $"Composition {index}", "Recording · Fixture.wav")).ToArray();
+                .Select(index => new WorkspaceListing(Path.Combine(workFolder, $"project-{index}"), $"Composition {index}", "Recording · Fixture.wav")).ToArray();
             double smallerListHeight = 0;
             foreach (Size workArea in new[] { new Size(1360, 740), new Size(1680, 900) })
             {
                 layout.Measure(workArea);
                 layout.Arrange(new Rect(workArea));
                 layout.UpdateLayout();
-                Point browse = studio.BrowseWorkspaceButton.TranslatePoint(new Point(), layout);
-                Point resume = studio.ResumeButton.TranslatePoint(new Point(), layout);
-                Point delete = studio.DeleteWorkspaceButton.TranslatePoint(new Point(), layout);
-                Require(browse.Y == resume.Y && resume.Y == delete.Y && browse.X < resume.X && resume.X < delete.X,
-                    "The workspace actions do not fit on one row.");
                 Require(studio.RecentList.ActualHeight > smallerListHeight + 100,
                     "The recent-workspaces list did not expand with the available space.");
                 smallerListHeight = studio.RecentList.ActualHeight;
+
+                List<Button> buttons = FindButtons(studio.RecentList).ToList();
+                foreach (string title in new[] { "Composition 1", "Composition 2" })
+                {
+                    Button? resume = buttons.Find(button => AutomationProperties.GetName(button) == $"Resume {title}");
+                    Button? delete = buttons.Find(button => AutomationProperties.GetName(button) == $"Delete {title}");
+                    Require(resume?.DataContext is WorkspaceListing item && item.Title == title && ReferenceEquals(item, delete?.DataContext),
+                        $"The Resume and Delete actions do not target {title}.");
+                }
             }
             Require(studio.StatusText.Foreground is SolidColorBrush { Color.R: >= 224 }
                 && studio.AppVersion.Text == App.VersionLabel && studio.ModeLabel.Visibility == Visibility.Collapsed,
@@ -132,14 +141,44 @@ internal static class OfflinePackageVerification
             studio.AboutNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(studio.AboutPanel.Visibility == Visibility.Visible && studio.HomePanel.Visibility == Visibility.Collapsed
                 && studio.Breadcrumb.Text == "Studio / About", "About did not open within the studio window.");
-            Require(studio.StartProcessingButton.Template is not null
-                && studio.StartProcessingButton.Template == studio.StartScanButton.Template
-                && studio.AuditionSourceButton.Template == studio.ResumeButton.Template,
-                "The recording and workspace buttons do not share the application template.");
         }
         finally
         {
             studio.Close();
+        }
+    }
+
+    private static IEnumerable<Button> FindButtons(DependencyObject element)
+    {
+        if (element is Button button)
+            yield return button;
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+        {
+            foreach (Button child in FindButtons(VisualTreeHelper.GetChild(element, index)))
+                yield return child;
+        }
+    }
+
+    private static async Task VerifyRecordingPreviewAsync(string recording)
+    {
+        RecordingInput input = RecordingAnalysisJob.Inspect(recording);
+        RecordingPreview preview = new();
+        await preview.SetSourceAsync(recording, input.Duration);
+        try
+        {
+            Require(preview.Plot.Peaks is { Length: > 100 } peaks && peaks.Max() > 0.9f
+                && peaks.Min() < 0.2f && preview.PlayButton.IsEnabled, "The recording waveform is missing or flat.");
+
+            preview.PositionSlider.Value = input.Duration.TotalSeconds / 2;
+            Require(Math.Abs(preview.Plot.Progress - 0.5) < 0.01 && preview.StopButton.IsEnabled,
+                "Seeking did not move the recording playhead.");
+            preview.StopButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(preview.PositionSlider.Value == 0 && preview.Plot.Progress == 0 && !preview.StopButton.IsEnabled,
+                "Stopping did not reset the recording playhead.");
+        }
+        finally
+        {
+            preview.ClearSource();
         }
     }
 

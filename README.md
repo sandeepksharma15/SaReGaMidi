@@ -23,7 +23,7 @@ dotnet run --project src/SaReGaMidi.UI
 
 SaReGaMidi opens to the **Workspace** page by default. Import pages, import a recording, or resume a recent composition from there. The sidebar takes you between the current source, analysis, score, and generated files as each becomes available. To resume automatically, choose **Reopen previous workspace** under **Settings → At startup**.
 
-New imports use `Srgm-yymmdd-001`, `Srgm-yymmdd-002`, and so on in the configured work folder. Existing workspaces keep their names. To remove a workspace, select it in **Recent workspaces**, choose **Delete**, and confirm the folder. This permanently removes everything in that folder, including its imported copies and exports. Original files outside the workspace stay in place.
+New imports use `Srgm-yymmdd-001`, `Srgm-yymmdd-002`, and so on in the configured work folder. Each item in **Recent workspaces** has its own **Resume score** and **Delete** actions. Delete asks you to confirm before permanently removing that folder, including its imported copies and exports.
 
 ### Run the development fixtures
 
@@ -37,7 +37,7 @@ The demo uses example analysis data. Its generated audio, notation and transport
 
 ## Import a recording
 
-Choose **Import recording**, select a local audio file, and choose **Mixed recording** or **Solo or isolated** in the studio. The intake reports duration, channels, decoding support, model availability, and available disk space. Choose **Start processing** to use the local engines. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
+Choose **Import recording** and select a local audio file. In **Prepare the recording**, use **Play**, **Pause**, and **Stop** to hear the original. Click the waveform or use the seek slider to move the playhead. Choose **Mixed recording** or **Solo or isolated lead**, then select **Start processing**. The intake shows the recording format, model availability, and available disk space. Mixed imports support up to 10 minutes and solo imports up to 30 minutes.
 
 The processing desk reports each stem and its completed model windows. You can audition a stem once its complete waveform has been saved. Pause at a window boundary or cancel and retry in the current studio session. Retry reuses the prepared source and completed stems. After processing, review the tempo summary, audition the source tracks, and choose **Vocals**, **Other instruments**, or **Original recording** as the lead. **Analyze lead** updates the pitch contour and suggested Sa without rerunning separation. Select the note, octave, and cent offset, and use **Hear Sa** for a comparison tone. **Check bass and drone** previews a sustained Sa or Pa component when the bass stem supplies enough evidence. You can audition **Moving bass** and **Drone** independently and clear the split option to keep the original bass.
 

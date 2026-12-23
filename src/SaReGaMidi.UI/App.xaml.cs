@@ -84,9 +84,9 @@ public partial class App : Application
         Resources["EditorOutlineBrush"] = CreateBrush(dark ? "#637083" : "#A5B2BF");
         Resources["InkBrush"] = CreateBrush(dark ? "#F1F4F7" : "#172333");
         Resources["MutedBrush"] = CreateBrush(dark ? "#B5C0CC" : "#506076");
-        Resources["SelectionBrush"] = CreateBrush(dark ? "#304B49" : "#D9EEEA");
-        Resources["AccentBrush"] = CreateBrush(dark ? "#8BD9CC" : "#08665D");
-        Resources["OnAccentBrush"] = CreateBrush(dark ? "#122D29" : "#FFFFFF");
+        Resources["SelectionBrush"] = CreateBrush(dark ? "#343047" : "#EEE8F9");
+        Resources["AccentBrush"] = CreateBrush(dark ? "#C9B8FF" : "#624395");
+        Resources["OnAccentBrush"] = CreateBrush(dark ? "#20172F" : "#FFFFFF");
         Resources["DangerBrush"] = CreateBrush(dark ? "#FFB4AB" : "#9E292B");
     }
 

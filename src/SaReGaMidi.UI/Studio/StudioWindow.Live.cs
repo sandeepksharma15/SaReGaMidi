@@ -34,11 +34,10 @@ public partial class StudioWindow
         Width = Math.Min(1680, SystemParameters.WorkArea.Width * 0.94);
         Height = Math.Min(940, SystemParameters.WorkArea.Height * 0.94);
         ModeLabel.Visibility = Visibility.Collapsed;
-        HomeDescription.Text = "Choose a recording or ordered scans for your composition.";
         RecentHeading.Text = "Recent workspaces";
         ExitStudioButton.Visibility = Visibility.Collapsed;
         LiveAppActions.Visibility = Visibility.Visible;
-        BrowseWorkspaceButton.Visibility = DeleteWorkspaceButton.Visibility = Visibility.Visible;
+        BrowseWorkspaceButton.Visibility = Visibility.Visible;
         LiveScanOptions.Visibility = ChooseTrackButton.Visibility = Visibility.Visible;
         ScanDescription.Text = "Arrange the pages and choose a taal before generating a local OCR draft.";
         ScanTaalBox.ItemsSource = TaalCatalog.All.Where(taal =>
@@ -54,6 +53,7 @@ public partial class StudioWindow
 
     private void ClearLiveSelection()
     {
+        SourcePreview.ClearSource();
         _liveJob?.Dispose();
         _liveJob = null;
         _liveDraft = null;
@@ -200,6 +200,7 @@ public partial class StudioWindow
         if (_busy || _liveCancellation is not null)
             return;
 
+        SourcePreview.Stop();
         OpenFileDialog dialog = new()
         {
             Title = "Choose a local recording",
@@ -220,6 +221,7 @@ public partial class StudioWindow
         {
             _trackInfo = await Task.Run(() => RecordingAnalysisJob.Inspect(dialog.FileName));
             _trackPath = dialog.FileName;
+            _ = SourcePreview.SetSourceAsync(_trackPath, _trackInfo.Duration);
             StatusText.Text = string.Empty;
         }
         catch (Exception error) when (IsLiveError(error))
@@ -236,13 +238,22 @@ public partial class StudioWindow
 
     private void LiveMode_Changed(object sender, RoutedEventArgs e)
     {
-        if (!_demo && IsLoaded)
+        if (!IsLoaded)
+            return;
+
+        if (_demo)
+        {
+            if (_flow.Screen == StudioScreen.TrackIntake)
+                LoadDemoPreview();
+        }
+        else
+        {
             UpdateLiveIntake();
+        }
     }
 
     private bool UpdateLiveIntake()
     {
-        AuditionSourceButton.IsEnabled = _trackInfo is not null;
         if (_trackInfo is not RecordingInput info)
         {
             TrackName.Text = "Choose a recording";
@@ -255,7 +266,7 @@ public partial class StudioWindow
         bool solo = SoloChoice.IsChecked == true;
         int maximum = solo ? 30 : 10;
         TrackName.Text = Path.GetFileName(_trackPath);
-        TrackDetails.Text = $"{info.Duration:mm\\:ss} · {info.Channels} channels · {info.SampleRate / 1000d:0.#} kHz · local decoder ready";
+        TrackDetails.Text = FormatRecordingDetails(info);
         string? issue = info.Duration <= TimeSpan.Zero || info.Duration > TimeSpan.FromMinutes(maximum)
             ? $"Choose a recording up to {maximum} minutes for this mode." : null;
         string modelFolder = Path.Combine(AppContext.BaseDirectory, "Models");
@@ -284,6 +295,17 @@ public partial class StudioWindow
         PreflightText.Text = issue ?? (solo ? "Solo mode skips separation." : "All four stem models are available locally.") + available;
         StartProcessingButton.IsEnabled = issue is null;
         return issue is null;
+    }
+
+    private static string FormatRecordingDetails(RecordingInput info)
+    {
+        string channels = info.Channels switch
+        {
+            1 => "Mono",
+            2 => "Stereo",
+            _ => $"{info.Channels} channels"
+        };
+        return $"{channels} · {info.SampleRate / 1000d:0.#} kHz · {RecordingPreview.FormatTime(info.Duration)}";
     }
 
     private async Task StartLiveAnalysisAsync()

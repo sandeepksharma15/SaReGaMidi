@@ -63,7 +63,7 @@ public partial class StudioWindow : Window
         StageProgress.Maximum = _stageLabels.Count;
         SaBox.ItemsSource = Enumerable.Range(48, demo ? 25 : 36).Select(note => WesternNoteNames.Format(note)).ToArray();
         SaBox.SelectedIndex = 12;
-        HomeWave.Points = CreateWave(0);
+        HomeWave.Peaks = CreateCoverPeaks();
         StageWave.Points = CreateWave(1);
         ReviewWave.Points = CreateWave(2);
         _timer.Tick += (_, _) =>
@@ -89,6 +89,8 @@ public partial class StudioWindow : Window
     #region Properties
 
     private string TemporaryFolder => _temporaryFolder ??= Path.Combine(_workFolder, $".import-fixtures-{Guid.NewGuid():N}");
+
+    public bool IsDemo => _demo;
 
     #endregion
 
@@ -116,6 +118,7 @@ public partial class StudioWindow : Window
     {
         _timer.Stop();
         StopAudition();
+        SourcePreview.ClearSource();
         _liveJob?.Dispose();
         ClearTemporaryFolder();
         base.OnClosed(e);
@@ -168,7 +171,9 @@ public partial class StudioWindow : Window
     {
         MixedChoice.IsChecked = true;
         Start(StudioSource.Mixed);
-        if (!_demo)
+        if (_demo)
+            LoadDemoPreview();
+        else
             ChooseTrack_Click(sender, e);
     }
 
@@ -182,6 +187,10 @@ public partial class StudioWindow : Window
             ClearLiveSelection();
             ClearTemporaryFolder();
         }
+        else
+        {
+            SourcePreview.ClearSource();
+        }
         _flow.Start(source);
         StatusText.Text = string.Empty;
         ShowScreen();
@@ -189,6 +198,7 @@ public partial class StudioWindow : Window
 
     private async void Process_Click(object sender, RoutedEventArgs e)
     {
+        SourcePreview.Stop();
         if (!_demo)
         {
             await StartLiveAnalysisAsync();
@@ -339,7 +349,6 @@ public partial class StudioWindow : Window
         try
         {
             RecentList.ItemsSource = CompositionWorkspace.ListSaved(_workFolder);
-            RecentList.SelectedIndex = RecentList.Items.Count == 0 ? -1 : 0;
             NoRecentWorkspaces.Visibility = RecentList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception error) when (IsWorkspaceError(error))
@@ -350,12 +359,9 @@ public partial class StudioWindow : Window
         }
     }
 
-    private void Recent_Changed(object sender, SelectionChangedEventArgs e)
-        => ResumeButton.IsEnabled = DeleteWorkspaceButton.IsEnabled = RecentList.SelectedItem is WorkspaceListing;
-
     private async void Resume_Click(object sender, RoutedEventArgs e)
     {
-        if (RecentList.SelectedItem is WorkspaceListing item)
+        if (sender is Button { DataContext: WorkspaceListing item })
             await OpenSavedWorkspaceAsync(item.Folder);
     }
 
@@ -422,6 +428,21 @@ public partial class StudioWindow : Window
         return path;
     }
 
+    private void LoadDemoPreview()
+    {
+        try
+        {
+            string path = GetAudioPath(SoloChoice.IsChecked == true ? "solo" : "mix");
+            RecordingInput input = RecordingAnalysisJob.Inspect(path);
+            TrackDetails.Text = FormatRecordingDetails(input);
+            _ = SourcePreview.SetSourceAsync(path, input.Duration);
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = $"Could not open the demo audio. {error.Message}";
+        }
+    }
+
     private void Audition_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string sample })
@@ -483,6 +504,8 @@ public partial class StudioWindow : Window
         if (_liveCancellation is not null && _flow.Screen == StudioScreen.ScanIntake)
             return;
         StopAudition();
+        if (screen != StudioScreen.TrackIntake)
+            SourcePreview.Stop();
         _flow.Visit(screen);
         ShowScreen();
     }
@@ -645,6 +668,17 @@ public partial class StudioWindow : Window
         {
             StatusText.Text = $"Could not open the file or folder. {error.Message}";
         }
+    }
+
+    private static float[] CreateCoverPeaks()
+    {
+        float[] peaks = new float[256];
+        for (int index = 0; index < peaks.Length; index++)
+        {
+            double envelope = 0.18 + 0.7 * Math.Pow(Math.Abs(Math.Sin(index * 0.057)), 4);
+            peaks[index] = (float)(envelope * (0.48 + 0.52 * Math.Abs(Math.Sin(index * 1.17))));
+        }
+        return peaks;
     }
 
     private static PointCollection CreateWave(int shape)
