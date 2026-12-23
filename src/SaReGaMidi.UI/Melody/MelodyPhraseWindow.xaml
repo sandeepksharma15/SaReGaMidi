@@ -13,7 +13,7 @@
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="Review melody phrase" Style="{StaticResource PanelHeading}" />
+                <TextBlock Text="Review melody phrase" Style="{StaticResource Heading}" />
                 <TextBlock x:Name="LeadSummary" Style="{StaticResource MutedText}" Margin="0,4,0,8" />
                 <WrapPanel Margin="0,0,0,8">
                     <Button x:Name="PreviousButton" Content="‹ _Previous" Click="Previous_Click" Margin="0,0,6,0" />
