@@ -494,9 +494,14 @@ internal static class OfflinePackageVerification
             Require(PlaybackState == PlaybackState.Playing, "The capture output was not playing.");
             short[] samples = new short[frames * OutputWaveFormat.Channels];
             Span<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan());
-            int read = _source!.Read(bytes);
-            Require(read == bytes.Length, "The PCM capture ended before the requested frame.");
-            _position += read;
+            int offset = 0;
+            while (offset < bytes.Length)
+            {
+                int read = _source!.Read(bytes[offset..]);
+                Require(read > 0, "The PCM capture ended before the requested frame.");
+                offset += read;
+            }
+            _position += offset;
             return samples;
         }
     }

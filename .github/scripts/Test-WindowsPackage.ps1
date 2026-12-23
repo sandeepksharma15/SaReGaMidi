@@ -145,7 +145,12 @@ try {
         $result | Add-Member -NotePropertyName NetworkEnforcement -NotePropertyValue 'Windows Firewall blocked outbound traffic for the packaged executable'
         $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportPath -Encoding utf8
         if ($process.ExitCode -ne 0 -or -not $result.Passed) {
-            throw "The offline verification failed. $($result.Failure)"
+            $message = "The offline verification failed. $($result.Failure)"
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                $annotation = $message.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+                Write-Host "::error title=Offline app verification::$annotation"
+            }
+            throw $message
         }
         Write-Host "Native offline verification passed. Report: $reportPath"
     } finally {
