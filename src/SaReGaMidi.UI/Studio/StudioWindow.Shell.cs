@@ -14,7 +14,7 @@ public partial class StudioWindow
 
         StatusText.Text = application.StartupMessage ?? "Ready to import a composition.";
         WorkspaceSettings settings = application.Settings;
-        if (!settings.StartWithPreviousWorkspace)
+        if (settings.StartupPage != StartupPage.PreviousWorkspace)
             return;
 
         _busy = true;
@@ -74,16 +74,7 @@ public partial class StudioWindow
         }
     }
 
-    private void About_Click(object sender, RoutedEventArgs e)
-    {
-        StopAudition();
-        AboutWindow dialog = new() { Owner = this };
-        if (dialog.ShowDialog() != true)
-            return;
-
-        StudioWindow demo = new(_workFolder, demo: true) { Owner = this, ShowInTaskbar = false };
-        demo.ShowDialog();
-    }
+    private void About_Click(object sender, RoutedEventArgs e) => Navigate(StudioScreen.About);
 
     private async void DeleteWorkspace_Click(object sender, RoutedEventArgs e)
     {

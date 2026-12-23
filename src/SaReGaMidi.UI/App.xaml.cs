@@ -46,7 +46,10 @@ public partial class App : Application
 
         ApplyTheme(Settings.Theme);
         base.OnStartup(e);
-        MainWindow = new StudioWindow(Settings.WorkFolder) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        MainWindow = new StudioWindow(Settings.WorkFolder, demo: e.Args is ["--studio-demo"])
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen
+        };
         MainWindow.Show();
     }
 

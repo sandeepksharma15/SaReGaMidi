@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace SaReGaMidi.UI;
 
-internal enum StudioScreen { Workspace, ScanIntake, TrackIntake, Processing, MusicalReview, Score, Artifacts }
+internal enum StudioScreen { Workspace, ScanIntake, TrackIntake, Processing, MusicalReview, Score, Artifacts, About }
 internal enum StudioSource { Scan, Mixed, Solo }
 internal enum StudioJobState { Idle, Running, Paused, Cancelled, Complete }
 
@@ -49,7 +49,7 @@ internal sealed class StudioFlow
 
     internal bool CanVisit(StudioScreen screen) => screen switch
     {
-        StudioScreen.Workspace => true,
+        StudioScreen.Workspace or StudioScreen.About => true,
         StudioScreen.ScanIntake => HasSource && Source == StudioSource.Scan,
         StudioScreen.TrackIntake => HasSource && Source != StudioSource.Scan,
         StudioScreen.Processing => Source != StudioSource.Scan && Job != StudioJobState.Idle,

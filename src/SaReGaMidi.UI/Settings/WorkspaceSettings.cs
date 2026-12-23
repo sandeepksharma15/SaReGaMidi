@@ -14,7 +14,7 @@ internal sealed record WorkspaceSettings(string WorkFolder, AppTheme Theme)
     internal static WorkspaceSettings Default { get; } = new(
         Path.Combine(_settingsDirectory, "Work"), AppTheme.Light);
 
-    public bool StartWithPreviousWorkspace { get; init; } = true;
+    public StartupPage StartupPage { get; init; } = StartupPage.Workspace;
 
     public string? PreviousWorkspace { get; init; }
 
@@ -26,9 +26,10 @@ internal sealed record WorkspaceSettings(string WorkFolder, AppTheme Theme)
             WorkspaceSettings? settings = JsonSerializer.Deserialize<WorkspaceSettings>(stream);
 
             if (settings is null || string.IsNullOrWhiteSpace(settings.WorkFolder)
-                || !Path.IsPathFullyQualified(settings.WorkFolder) || !Enum.IsDefined(settings.Theme))
+                || !Path.IsPathFullyQualified(settings.WorkFolder) || !Enum.IsDefined(settings.Theme)
+                || !Enum.IsDefined(settings.StartupPage))
             {
-                throw new JsonException("The settings file contains an invalid work folder or theme.");
+                throw new JsonException("The settings file contains an invalid work folder, theme, or startup page.");
             }
 
             return settings;
@@ -62,6 +63,13 @@ internal sealed record WorkspaceSettings(string WorkFolder, AppTheme Theme)
                 File.Delete(temporaryPath);
         }
     }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<StartupPage>))]
+internal enum StartupPage
+{
+    Workspace,
+    PreviousWorkspace
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AppTheme>))]

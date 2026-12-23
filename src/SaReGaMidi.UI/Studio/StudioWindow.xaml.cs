@@ -490,12 +490,14 @@ public partial class StudioWindow : Window
     private void ShowScreen()
     {
         HomePanel.Visibility = Visible(StudioScreen.Workspace);
+        StudioScroll.Visibility = _flow.Screen == StudioScreen.Workspace ? Visibility.Collapsed : Visibility.Visible;
         ScanPanel.Visibility = Visible(StudioScreen.ScanIntake);
         TrackPanel.Visibility = Visible(StudioScreen.TrackIntake);
         ProcessingPanel.Visibility = Visible(StudioScreen.Processing);
         ReviewPanel.Visibility = Visible(StudioScreen.MusicalReview);
         ScorePanel.Visibility = Visible(StudioScreen.Score);
         ArtifactsPanel.Visibility = Visible(StudioScreen.Artifacts);
+        AboutPanel.Visibility = Visible(StudioScreen.About);
 
         SourceNav.IsEnabled = (_demo || _liveCancellation is null) && (_flow.CanVisit(StudioScreen.ScanIntake) || _flow.CanVisit(StudioScreen.TrackIntake));
         WorkspaceNav.IsEnabled = _demo || _liveCancellation is null;
@@ -510,6 +512,7 @@ public partial class StudioWindow : Window
             StudioScreen.MusicalReview => "Musical review",
             StudioScreen.Score => "Score",
             StudioScreen.Artifacts => "Artifacts",
+            StudioScreen.About => "About",
             _ => "Workspace"
         });
 
@@ -519,7 +522,8 @@ public partial class StudioWindow : Window
             (SourceNav, _flow.Screen is StudioScreen.ScanIntake or StudioScreen.TrackIntake),
             (AnalysisNav, _flow.Screen is StudioScreen.Processing or StudioScreen.MusicalReview),
             (ScoreNav, _flow.Screen == StudioScreen.Score),
-            (ArtifactsNav, _flow.Screen == StudioScreen.Artifacts)
+            (ArtifactsNav, _flow.Screen == StudioScreen.Artifacts),
+            (AboutNav, _flow.Screen == StudioScreen.About)
         })
         {
             if (current)
@@ -562,8 +566,9 @@ public partial class StudioWindow : Window
                 OpenScoreButton.Focus();
                 break;
             case StudioScreen.Artifacts: RefreshArtifacts(); BackToScoreButton.Focus(); break;
+            case StudioScreen.About: AboutHeading.Focus(); break;
         }
-        StudioScroll.ScrollToHome();
+        (_flow.Screen == StudioScreen.Workspace ? HomePanel : StudioScroll).ScrollToHome();
         UpdateTimer();
 
         Visibility Visible(StudioScreen screen) => _flow.Screen == screen ? Visibility.Visible : Visibility.Collapsed;

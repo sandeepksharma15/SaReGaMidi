@@ -21,13 +21,13 @@ dotnet run --project src/SaReGaMidi.UI
 
 ## Composition studio
 
-SaReGaMidi opens directly to the Studio. Use **Workspace** to import pages, import a recording, or resume a recent composition. The sidebar takes you between the current source, analysis, score, and generated files as each becomes available. **Settings** controls the work folder, theme, and whether the last real workspace reopens at launch.
+SaReGaMidi opens to the **Workspace** page by default. Import pages, import a recording, or resume a recent composition from there. The sidebar takes you between the current source, analysis, score, and generated files as each becomes available. To resume automatically, choose **Reopen previous workspace** under **Settings → At startup**.
 
 New imports use `Srgm-yymmdd-001`, `Srgm-yymmdd-002`, and so on in the configured work folder. Existing workspaces keep their names. To remove a workspace, select it in **Recent workspaces**, choose **Delete**, and confirm the folder. This permanently removes everything in that folder, including its imported copies and exports. Original files outside the workspace stay in place.
 
-### Explore the Studio demo
+### Run the development fixtures
 
-Choose **About**, then **Open Studio demo**. The demo generates its own notation pages and audition audio locally. It saves example scores and generated MIDI in the demo workspace under your configured work folder.
+On Windows, run `dotnet run --project src/SaReGaMidi.UI -- --studio-demo` to exercise the Studio with generated notation pages and audition audio. The fixture mode saves example scores and MIDI under `.studio-demo` in the configured work folder.
 
 - **Scans**: select a page, change its reading order or rotate it, then build the example OCR draft and open the shared score editor.
 - **Recording**: choose Mixed or Solo, start processing, and try Pause, Resume or Cancel and Retry. The mixed route unlocks the four stem auditions. Solo bypasses separation.
@@ -63,7 +63,7 @@ Git LFS downloads the four HT-Demucs models from this repository to `src/SaReGaM
 
 Each import gets its own work folder with numbered scans in `source`, a `composition.json` page manifest, and an `artifacts` folder for later output. Choose **Open work folder** from the **Score** screen to see the saved files.
 
-Use **Settings** to choose Light or Dark and set the work folder for future imports, and choose whether to reopen the previous workspace (default) or start blank. By default, imports go under `%LOCALAPPDATA%\SaReGaMidi\Work`. Existing composition folders stay where they were created.
+Use **Settings** to choose Light or Dark and set the work folder for future imports. By default, imports go under `%LOCALAPPDATA%\SaReGaMidi\Work`. Existing composition folders stay where they were created.
 
 The studio can reopen an existing composition from **Recent workspaces** or by browsing to a folder containing `composition.json`. **Generate MIDI** and **Export PDF** save new entries under **Artifacts**. Each entry keeps the exported file, its exact score snapshot, the source manifest, and the export settings. An entry shows whether its revision matches the current saved score, including when the export used unsaved edits. Older files remain available as untracked exports. Open an export, reveal it in Explorer, or open its score snapshot from the history.
 

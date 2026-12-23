@@ -16,7 +16,7 @@ public partial class SettingsWindow : Window
 
         WorkFolderBox.Text = application.Settings.WorkFolder;
         ThemeBox.SelectedIndex = application.Settings.Theme == AppTheme.Dark ? 1 : 0;
-        StartupBox.SelectedIndex = application.Settings.StartWithPreviousWorkspace ? 0 : 1;
+        StartupBox.SelectedIndex = application.Settings.StartupPage == StartupPage.PreviousWorkspace ? 1 : 0;
         StatusText.Text = "Folder changes apply to future imports. Startup changes apply next launch.";
     }
 
@@ -51,7 +51,7 @@ public partial class SettingsWindow : Window
             {
                 WorkFolder = fullPath,
                 Theme = theme,
-                StartWithPreviousWorkspace = StartupBox.SelectedIndex == 0
+                StartupPage = StartupBox.SelectedIndex == 1 ? StartupPage.PreviousWorkspace : StartupPage.Workspace
             });
             DialogResult = true;
         }

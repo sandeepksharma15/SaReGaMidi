@@ -29,7 +29,7 @@ internal static class OfflinePackageVerification
             using ProbeFiles files = new();
             Stopwatch step = Stopwatch.StartNew();
             VerifyStudioHome(files.Folder);
-            checks.Add(new Check("Studio home layout in dark mode", step.Elapsed.TotalSeconds));
+            checks.Add(new Check("Workspace layout, shared buttons and in-window About in dark mode", step.Elapsed.TotalSeconds));
 
             step.Restart();
             StudioPage page = StudioFixtures.CreatePage(files.Folder, 1);
@@ -108,19 +108,34 @@ internal static class OfflinePackageVerification
         try
         {
             FrameworkElement layout = (FrameworkElement)studio.Content;
-            foreach (Size workArea in new[] { new Size(1680, 900), new Size(1360, 740) })
+            studio.RecentList.ItemsSource = Enumerable.Range(1, 20)
+                .Select(index => new WorkspaceListing(workFolder, $"Composition {index}", "Recording · Fixture.wav")).ToArray();
+            double smallerListHeight = 0;
+            foreach (Size workArea in new[] { new Size(1360, 740), new Size(1680, 900) })
             {
                 layout.Measure(workArea);
                 layout.Arrange(new Rect(workArea));
+                layout.UpdateLayout();
                 Point browse = studio.BrowseWorkspaceButton.TranslatePoint(new Point(), layout);
                 Point resume = studio.ResumeButton.TranslatePoint(new Point(), layout);
                 Point delete = studio.DeleteWorkspaceButton.TranslatePoint(new Point(), layout);
                 Require(browse.Y == resume.Y && resume.Y == delete.Y && browse.X < resume.X && resume.X < delete.X,
                     "The workspace actions do not fit on one row.");
+                Require(studio.RecentList.ActualHeight > smallerListHeight + 100,
+                    "The recent-workspaces list did not expand with the available space.");
+                smallerListHeight = studio.RecentList.ActualHeight;
             }
             Require(studio.StatusText.Foreground is SolidColorBrush { Color.R: >= 224 }
                 && studio.AppVersion.Text == App.VersionLabel && studio.ModeLabel.Visibility == Visibility.Collapsed,
                 "The dark-mode status, version, or workspace header is incorrect.");
+
+            studio.AboutNav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(studio.AboutPanel.Visibility == Visibility.Visible && studio.HomePanel.Visibility == Visibility.Collapsed
+                && studio.Breadcrumb.Text == "Studio / About", "About did not open within the studio window.");
+            Require(studio.StartProcessingButton.Template is not null
+                && studio.StartProcessingButton.Template == studio.StartScanButton.Template
+                && studio.AuditionSourceButton.Template == studio.ResumeButton.Template,
+                "The recording and workspace buttons do not share the application template.");
         }
         finally
         {

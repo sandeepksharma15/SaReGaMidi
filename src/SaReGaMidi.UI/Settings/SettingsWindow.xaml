@@ -44,8 +44,8 @@
                 <StackPanel>
                     <Label Content="At _startup" Target="{Binding ElementName=StartupBox}" FontWeight="SemiBold" Padding="0" />
                     <ComboBox x:Name="StartupBox" Width="245" MinHeight="36" HorizontalAlignment="Left" Margin="0,8,0,0">
+                        <ComboBoxItem Content="Workspace page" />
                         <ComboBoxItem Content="Reopen previous workspace" />
-                        <ComboBoxItem Content="Start with a blank workspace" />
                     </ComboBox>
                 </StackPanel>
             </Border>

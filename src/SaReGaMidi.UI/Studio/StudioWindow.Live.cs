@@ -242,6 +242,7 @@ public partial class StudioWindow
 
     private bool UpdateLiveIntake()
     {
+        AuditionSourceButton.IsEnabled = _trackInfo is not null;
         if (_trackInfo is not RecordingInput info)
         {
             TrackName.Text = "Choose a recording";

@@ -4,49 +4,6 @@
         Title="Edit maatra" Width="660" Height="690"
         MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Style="{StaticResource WorkspaceWindow}">
-    <Window.Resources>
-        <Style x:Key="EditorButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorOutlineBrush}" />
-            <Setter Property="Padding" Value="12,7" />
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                                CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              RecognizesAccessKey="True" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.85" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.7" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style TargetType="Button" BasedOn="{StaticResource EditorButton}" />
-        <Style x:Key="EditorApplyButton" TargetType="Button" BasedOn="{StaticResource EditorButton}">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-    </Window.Resources>
     <DockPanel Margin="20">
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="10" Margin="0,0,0,10">
             <Grid>
@@ -84,7 +41,7 @@
         <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
                 <Button Content="_Cancel" IsCancel="True" MinWidth="84" Margin="0,0,8,0" />
-                <Button Content="_Apply" IsDefault="True" Click="Apply_Click" Style="{StaticResource EditorApplyButton}" MinWidth="84" />
+                <Button Content="_Apply" IsDefault="True" Click="Apply_Click" Style="{StaticResource PrimaryButton}" MinWidth="84" />
             </StackPanel>
             <TextBlock x:Name="Message" Style="{StaticResource MutedText}" Margin="0,0,12,0"
                        VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
