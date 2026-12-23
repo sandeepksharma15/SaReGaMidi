@@ -50,6 +50,14 @@ Recording MIDI preserves elapsed source time between anchors. Free and uncertain
 
 The portable regression fixture measures mapped MIDI against known source timestamps through an unmetered intro, pickup and two tempi. It also covers sub-maatra anchors, a partial last maatra, seeking back into a sustained note and replaying a saved range. Windows acceptance should play the original and drums from the same position, switch stems during playback, loop across a tempo boundary, and confirm Together alignment with the output device after a seek. Repeat with networking disabled.
 
+## P1.4 lead, Sa and parts
+
+Review the original, vocals, drums, bass and Other locally. A change of lead transcribes the selected local waveform onto the existing source-time map. Other supplies its dominant pitch and remains an auditionable audio mixture. Saved score lead changes preserve the tempo, anchors, lyrics and other parts, and back up the previous melody before replacement.
+
+The raw pitch contour retains its original source timestamps. Suggested Sa includes an octave and a median cent offset from sustained pitches. The comparison tone uses the chosen fine tuning. Relabelling Sa preserves concert MIDI pitches and ornaments. Playback transposition is a separate operation.
+
+Drone detection looks for a persistent low Sa or Pa component in the separated bass waveform. It keeps the raw bass, exposes separately auditionable moving bass and drone when supported, and adds a dedicated MIDI channel. Review can abstain or keep the original bass. Existing mixed workspaces can save a split from the Analysis tab. Previous saved score revisions retain their audio files. The detector can confuse a long stable bass note with drone, and it does not identify the acoustic instrument. Native Windows acceptance includes choosing, auditioning and switching parts with the network disabled.
+
 ## How to choose an analysis engine
 
 Keep the current pipeline as the control. Freeze a labelled evaluation set before tuning. Include solo vocal, solo instrument, drone without bass, mixed tabla/vocal, long alap into bandish, tempo change, swing or compound meter, and non-Indian pop/rock/country. Hold out performers and compositions. Use short rights-cleared excerpts with source-time annotations. Keep development scans and user recordings out of distributed test data unless redistribution is authorised.

@@ -28,6 +28,10 @@ public partial class TranscriptionWindow : Window
     private int? _recordingSa;
     private bool _hasRecordingStems;
     private double? _recordingEndSeconds;
+    private RecordingLeadEvidence? _leadEvidence;
+    private double? _recordingSaCents;
+    private bool _hasDrone;
+    private Guid? _droneRevision;
 
     #endregion
 
@@ -63,15 +67,7 @@ public partial class TranscriptionWindow : Window
             ScanScroll.Visibility = Visibility.Collapsed;
             RecordingScroll.Visibility = Visibility.Visible;
             RecordingTitle.Text = workspace.RecordingName;
-            List<RecordingSource> sources = [new("Original recording", recording)];
-            foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
-            {
-                string path = Path.Combine(Path.GetDirectoryName(recording)!, $"{DemucsSeparation.StemName(stem)}.wav");
-                if (File.Exists(path))
-                    sources.Add(new RecordingSource(stem == RecordingStem.Other ? "Other instruments" : stem.ToString(), path));
-            }
-            RecordingSourceBox.ItemsSource = sources;
-            RecordingSourceBox.SelectedIndex = 0;
+            RefreshRecordingSources(recording);
             ((Panel)PlayButton.Parent).Children.Remove(PlayButton);
             RecordingPlaySlot.Content = PlayButton;
             InitializeRecordingTransport();
@@ -82,7 +78,12 @@ public partial class TranscriptionWindow : Window
             ChordsBox.IsEnabled = false;
             BassBox.IsEnabled = false;
             ShowChords.Visibility = Visibility.Collapsed;
-            ApplyRecordingSaButton.Visibility = Visibility.Visible;
+            ApplyRecordingSaButton.Visibility = RecordingAnalysisPanel.Visibility = Visibility.Visible;
+            string folder = Path.GetDirectoryName(recording)!;
+            EditorLeadBox.ItemsSource = RecordingReview.Options(File.Exists(Path.Combine(folder, "vocals.wav")),
+                File.Exists(Path.Combine(folder, "other.wav")));
+            AnalyzeSavedBass.Visibility = File.Exists(Path.Combine(folder, "bass.wav"))
+                ? Visibility.Visible : Visibility.Collapsed;
         }
         MaatraGrid.ItemsSource = _rows;
         AnalysisSa.ItemsSource = Enumerable.Range(48, 36).Select(note => Music.WesternNoteNames.Format(note)).ToArray();
@@ -157,6 +158,32 @@ public partial class TranscriptionWindow : Window
     }
 
     private sealed record RecordingSource(string Label, string Path);
+
+    private void RefreshRecordingSources(string recording)
+    {
+        string folder = Path.GetDirectoryName(recording)!;
+        List<RecordingSource> sources = [new("Original recording", recording)];
+        foreach (RecordingStem stem in Enum.GetValues<RecordingStem>())
+        {
+            string path = Path.Combine(folder, $"{DemucsSeparation.StemName(stem)}.wav");
+            if (File.Exists(path))
+                sources.Add(new RecordingSource(stem == RecordingStem.Other ? "Other instruments" : stem.ToString(), path));
+        }
+        if (_hasDrone)
+        {
+            string derivativeFolder = RecordingBassSplit.AudioFolder(folder, _droneRevision);
+            foreach ((string label, string name) in new[] { ("Moving bass", RecordingBassSplit.MovingBassName), ("Drone", RecordingBassSplit.DroneName) })
+            {
+                string path = Path.Combine(derivativeFolder, name);
+                if (File.Exists(path))
+                    sources.Add(new RecordingSource(label, path));
+            }
+        }
+
+        string? picked = (RecordingSourceBox.SelectedItem as RecordingSource)?.Label;
+        RecordingSourceBox.ItemsSource = sources;
+        RecordingSourceBox.SelectedItem = sources.FirstOrDefault(source => source.Label == picked) ?? sources[0];
+    }
 
     private void Reference_Click(object sender, RoutedEventArgs e)
     {
@@ -274,13 +301,27 @@ public partial class TranscriptionWindow : Window
             AnalysisSa.SelectedIndex = sa - 48;
         }
         _recordingEndSeconds = score.RecordingEndSeconds;
+        _leadEvidence = score.LeadEvidence;
+        _recordingSaCents = score.RecordingSaCents;
+        _hasDrone = score.HasDrone;
+        _droneRevision = score.DroneRevision;
+        DroneBox.Visibility = _hasDrone ? Visibility.Visible : Visibility.Collapsed;
+        if (_workspace.RecordingPath is string recording)
+        {
+            RefreshRecordingSources(recording);
+            AnalysisSaCents.Text = _recordingSaCents.GetValueOrDefault().ToString("0.0");
+            var options = (IReadOnlyList<RecordingLeadOption>)EditorLeadBox.ItemsSource;
+            EditorLeadBox.SelectedItem = options.FirstOrDefault(option => option.Source == (_leadEvidence?.Source
+                ?? (score.HasRecordingStems ? RecordingLead.Vocals : RecordingLead.Original))) ?? options[^1];
+        }
         _hasRecordingStems = score.HasRecordingStems;
         if (_hasRecordingStems)
         {
             ThekaBox.Content = "Drums";
             ChordsBox.Content = "Other";
             ThekaBox.IsChecked = ChordsBox.IsChecked = BassBox.IsChecked = true;
-            ThekaBox.IsEnabled = ChordsBox.IsEnabled = BassBox.IsEnabled = true;
+            ThekaBox.IsEnabled = BassBox.IsEnabled = true;
+            ChordsBox.IsEnabled = _leadEvidence?.Source != RecordingLead.Other;
         }
         if (score.RecordingTempo is int tempo)
             _tempo = tempo;
@@ -382,6 +423,10 @@ public partial class TranscriptionWindow : Window
             HasRecordingStems = _hasRecordingStems,
             RecordingTempo = _workspace.RecordingPath is null ? null : _tempo,
             RecordingEndSeconds = _recordingEndSeconds,
+            LeadEvidence = _leadEvidence,
+            RecordingSaCents = _recordingSaCents,
+            HasDrone = _hasDrone,
+            DroneRevision = _droneRevision,
             Passes = _passes.Select(pass =>
             {
                 int start = _rows.IndexOf(pass.First);

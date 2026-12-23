@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NAudio.MediaFoundation;
@@ -26,10 +27,37 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
     private float[]? _pulse;
     private float[]? _stereo;
     private CompositionScore? _draft;
+    private CompositionScore? _originalDraft;
+    private (int Sa, double Cents)? _droneReference;
+    private CompositionScore? _droneDraft;
+    private string? _droneFolder;
 
     internal string CachedSource => Path.Combine(cache, "original", Path.GetFileName(input));
     internal bool IsMixed => modelFolder is not null;
     internal string StemPath(RecordingStem stem) => Path.Combine(cache, $"{DemucsSeparation.StemName(stem)}.wav");
+    internal string? DerivedStemPath(string name) => _droneFolder is null ? null : Path.Combine(_droneFolder, name);
+
+    internal Task<CompositionScore> SelectLeadAsync(CompositionScore score, RecordingLead lead, CancellationToken token)
+        => Task.Run(() =>
+        {
+            string path = lead switch
+            {
+                RecordingLead.Vocals when IsMixed => StemPath(RecordingStem.Vocals),
+                RecordingLead.Other when IsMixed => StemPath(RecordingStem.Other),
+                RecordingLead.Original => CachedSource,
+                _ => throw new ArgumentException("That lead is unavailable for this recording.", nameof(lead))
+            };
+            float[] audio = _decode(path, RecordingTranscription.SampleRate, 1, IsMixed ? 10 : 30, token);
+            return RecordingTranscription.ReplaceLead(score, audio, lead, useSuggestedSa: true, cancellationToken: token);
+        }, token);
+
+    internal static string ResolveLeadPath(string original, RecordingLead lead) => lead switch
+    {
+        RecordingLead.Vocals => Path.Combine(Path.GetDirectoryName(original)!, "vocals.wav"),
+        RecordingLead.Other => Path.Combine(Path.GetDirectoryName(original)!, "other.wav"),
+        _ => original
+    };
+
     internal void SetPaused(bool paused)
     {
         if (paused)
@@ -83,7 +111,7 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
                     float[] samples = _separate(_stereo, DemucsSeparation.ModelPath(modelFolder, stem), stem, token,
                         (done, total) => progress.Report(new RecordingProgress(1, $"Stem {stemNumber} of 4 · {name} · {done} of {total} windows")),
                         () => _resume.Wait(token));
-                    WriteStem(path, samples, token);
+                    RecordingAudio.WriteStem(path, samples, token);
                 }
 
                 progress.Report(new RecordingProgress(1, $"{number} of 4 stems saved locally.", stem));
@@ -106,11 +134,54 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
             progress.Report(new RecordingProgress(2, "Estimating pulse and melody from the isolated recording."));
         }
 
-        _draft = RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
-            IsMixed ? _pulse : null, parts);
+        CompositionScore draft = _originalDraft ??= RecordingTranscription.Create(melody, Path.GetFileNameWithoutExtension(input), token,
+            IsMixed ? _pulse : null, parts, IsMixed ? RecordingLead.Vocals : RecordingLead.Original);
+        _draft = parts is not null && draft.LeadEvidence?.SuggestedSa is not null
+            ? ReviewDrone(draft, split: true, token, parts[RecordingStem.Bass])
+            : draft;
         _stereo = null;
         _pulse = null;
         return _draft;
+    }
+
+    internal Task<CompositionScore> ReviewDroneAsync(CompositionScore score, bool split, CancellationToken token)
+        => Task.Run(() => ReviewDrone(score, split, token), token);
+
+    private CompositionScore ReviewDrone(CompositionScore score, bool split, CancellationToken token, float[]? decoded = null)
+    {
+        if (!IsMixed || _originalDraft is null || score.RecordingSa is not int sa)
+            return score;
+
+        double cents = score.RecordingSaCents ?? 0;
+        if (split && _droneReference != (sa, cents))
+        {
+            string folder = Path.Combine(cache, $"drone-{Guid.NewGuid():N}");
+            CompositionScore? candidate = RecordingBassSplit.Create(score, StemPath(RecordingStem.Bass), folder, _decode, token, decoded);
+            RecordingBassSplit.Discard(_droneFolder);
+            _droneFolder = candidate is null ? null : folder;
+            _droneDraft = candidate;
+            _droneReference = (sa, cents);
+        }
+
+        CompositionScore bassScore = split && _droneDraft is not null ? _droneDraft : _originalDraft;
+        using IEnumerator<ScoreMaatra> bassCells = bassScore.Sections.SelectMany(section => section.Maatras).GetEnumerator();
+        return score with
+        {
+            HasDrone = bassScore.HasDrone,
+            Sections = score.Sections.Select(section => section with
+            {
+                Maatras = section.Maatras.Select(maatra =>
+                {
+                    if (!bassCells.MoveNext())
+                        throw new InvalidDataException("The separated bass does not match this draft's timing.");
+                    return maatra with
+                    {
+                        StemNotes = (maatra.StemNotes ?? []).Where(note => note.Stem != RecordingStem.Bass)
+                            .Concat((bassCells.Current.StemNotes ?? []).Where(note => note.Stem == RecordingStem.Bass)).ToArray()
+                    };
+                }).ToArray()
+            }).ToArray()
+        };
     }
 
     internal Task<CompositionWorkspace> SaveAsync(string workFolder, CompositionScore reviewed, CancellationToken cancellationToken)
@@ -125,36 +196,16 @@ internal sealed class RecordingAnalysisJob(string input, string cache, string? m
                     CopyAtomicAsync(source, target, token).GetAwaiter().GetResult();
                 }
             }
+            if (reviewed.HasDrone)
+            {
+                foreach (string name in new[] { RecordingBassSplit.MovingBassName, RecordingBassSplit.DroneName })
+                {
+                    string source = DerivedStemPath(name) ?? throw new InvalidDataException("The separated drone preview is missing.");
+                    CopyAtomicAsync(source, Path.Combine(Path.GetDirectoryName(destination)!, name), token).GetAwaiter().GetResult();
+                }
+            }
             return reviewed;
         }, cancellationToken);
-
-    private static void WriteStem(string path, float[] samples, CancellationToken token)
-    {
-        PublishFile(path, temporary =>
-        {
-            using WaveFileWriter writer = new(temporary, WaveFormat.CreateIeeeFloatWaveFormat(DemucsSeparation.SampleRate, 1));
-            for (int offset = 0; offset < samples.Length; offset += 8192)
-            {
-                token.ThrowIfCancellationRequested();
-                writer.WriteSamples(samples, offset, Math.Min(8192, samples.Length - offset));
-            }
-        }, token);
-    }
-
-    private static void PublishFile(string path, Action<string> write, CancellationToken token)
-    {
-        string temporary = path + ".part";
-        try
-        {
-            write(temporary);
-            token.ThrowIfCancellationRequested();
-            File.Move(temporary, path);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
-    }
 
     private static async Task CopyAtomicAsync(string source, string target, CancellationToken token)
     {

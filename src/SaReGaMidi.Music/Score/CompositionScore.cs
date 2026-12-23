@@ -18,6 +18,18 @@ public sealed record CompositionScore(string Title, string TaalName, IReadOnlyLi
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? RecordingEndSeconds { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RecordingLeadEvidence? LeadEvidence { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? RecordingSaCents { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasDrone { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? DroneRevision { get; init; }
+
     public IReadOnlyList<ScorePass> Passes { get; init; } = [];
 }
 
@@ -110,6 +122,19 @@ public enum RecordingStem
     Vocals
 }
 
+public enum RecordingLead
+{
+    Original,
+    Vocals,
+    Other
+}
+
+/// <summary>Source-time fundamental estimates in fractional MIDI notes. Zero denotes unvoiced audio.</summary>
+public sealed record RecordingLeadEvidence(RecordingLead Source, int? SuggestedSa, double? Cents, IReadOnlyList<float> Contour)
+{
+    public const int FramesPerSecond = 25;
+}
+
 public enum RecordingTimingKind
 {
     Uncertain,
@@ -124,4 +149,7 @@ public readonly record struct RecordingAnchor(double Offset, double Seconds);
 public readonly record struct RecordingStemNote(RecordingStem Stem, int Note, int Velocity, int Offset, int Length)
 {
     public const int UnitsPerMaatra = 12;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsDrone { get; init; }
 }

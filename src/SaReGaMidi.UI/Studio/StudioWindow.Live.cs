@@ -18,6 +18,7 @@ public partial class StudioWindow
 {
     private static readonly string[] _liveStages = ["Import & preparation", "Source separation", "Tempo, pitch & parts"];
     private readonly HashSet<RecordingStem> _readyStems = [];
+    private readonly SaReferencePlayback _reviewSaTone = new();
     private CancellationTokenSource? _liveCancellation;
     private RecordingAnalysisJob? _liveJob;
     private RecordingProgress? _liveProgress;
@@ -41,8 +42,10 @@ public partial class StudioWindow
         ScanTaalBox.ItemsSource = TaalCatalog.All.Where(taal =>
             taal.Vibhaags.Select(division => division.Theka.Count).Distinct().Count() == 1).ToArray();
         ScanTaalBox.SelectedItem = TaalCatalog.FindByName("Dadra");
-        ProcessGraph.Visibility = DemoRegions.Visibility = DemoTempoControls.Visibility = LeadLabel.Visibility =
-            LeadBox.Visibility = DemoRhythmControls.Visibility = Visibility.Collapsed;
+        ProcessGraph.Visibility = DemoRegions.Visibility = DemoTempoControls.Visibility = DemoRhythmControls.Visibility = Visibility.Collapsed;
+        LiveLeadControls.Visibility = Visibility.Visible;
+        Grid.SetColumnSpan(LeadReviewCard, 3);
+        LeadBox.DisplayMemberPath = nameof(RecordingLeadOption.Label);
         ActualRegions.Visibility = ActualReviewSummary.Visibility = Visibility.Visible;
         UpdateLiveIntake();
     }
@@ -335,7 +338,12 @@ public partial class StudioWindow
             cancellation.Token.ThrowIfCancellationRequested();
             _liveDraft = draft;
             _flow.FinishRecording();
-            SaBox.SelectedIndex = (_liveDraft.RecordingSa ?? 60) - 48;
+            var leads = RecordingReview.Options(draft.HasRecordingStems, draft.HasRecordingStems);
+            LeadBox.ItemsSource = leads;
+            LeadBox.SelectedItem = leads.First(lead => lead.Source == draft.LeadEvidence?.Source
+                || lead.Source == RecordingLead.Original);
+            SetSuggestedReference(draft);
+            SplitDroneBox.IsChecked = true;
             StatusText.Text = "Draft ready for musical review.";
         }
         catch (OperationCanceledException)
@@ -424,6 +432,10 @@ public partial class StudioWindow
     {
         if (sample == "source")
             return _trackPath;
+        if (sample == "moving bass")
+            return _liveJob?.DerivedStemPath(RecordingBassSplit.MovingBassName);
+        if (sample == "drone")
+            return _liveJob?.DerivedStemPath(RecordingBassSplit.DroneName);
         return _liveJob is not null && Enum.TryParse(sample, true, out RecordingStem stem) && _readyStems.Contains(stem)
             ? _liveJob.StemPath(stem) : null;
     }
@@ -442,20 +454,121 @@ public partial class StudioWindow
             string pulse = section.RecordingBpm is double bpm ? $"{bpm:0.#} BPM" : "Timing uncertain";
             return $"{from:0.00}–{to:0.00} s · {section.Name} · {pulse}";
         }).ToArray();
-        ActualReviewSummary.Text = _liveDraft.HasRecordingStems
-            ? "Separate melody, drums, bass and other instruments are ready. Review the estimated Sa before saving."
-            : "Solo melody is ready. Review the estimated Sa before saving.";
+        LiveParts.Visibility = _liveDraft.HasRecordingStems ? Visibility.Visible : Visibility.Collapsed;
+        LiveMovingBass.IsEnabled = LiveDrone.IsEnabled = _liveDraft.HasDrone;
+        LiveDroneSummary.Text = _liveDraft.HasDrone
+            ? "Audition the sustained component and the remaining moving bass."
+            : "No sustained drone is currently separated. The original bass stem is available.";
+        string leadLabel = RecordingReview.Options(_liveDraft.HasRecordingStems, _liveDraft.HasRecordingStems)
+            .First(option => option.Source == (_liveDraft.LeadEvidence?.Source ?? RecordingLead.Original)).Label;
+        ActualReviewSummary.Text = $"Current draft lead · {leadLabel}. The Other stem may contain several instruments.";
+        LiveSaSuggestion.Text = RecordingReview.Suggestion(_liveDraft.LeadEvidence);
+        RecordingReview.DrawContour(LiveContour, LiveContourCaption, _liveDraft.LeadEvidence);
+    }
+
+    private void SetSuggestedReference(CompositionScore draft)
+    {
+        SaBox.SelectedIndex = (draft.RecordingSa ?? 60) - 48;
+        LiveSaCents.Text = draft.RecordingSaCents.GetValueOrDefault().ToString("0.0");
+    }
+
+    private void AuditionLead_Click(object sender, RoutedEventArgs e)
+    {
+        if (LeadBox.SelectedItem is RecordingLeadOption lead)
+            AuditionSample(lead.Source switch
+            {
+                RecordingLead.Vocals => "vocals",
+                RecordingLead.Other => "other",
+                _ => "source"
+            });
+    }
+
+    private void HearReviewSa_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryReviewReference(out int sa, out double cents))
+            return;
+        try
+        {
+            StopAudition();
+            _reviewSaTone.Play(sa, cents);
+            StatusText.Text = "Playing the local Sa reference tone.";
+        }
+        catch (Exception error) when (IsLiveError(error) || error is NAudio.MmException)
+        {
+            StatusText.Text = error.Message;
+        }
+    }
+
+    private async void AnalyzeLead_Click(object sender, RoutedEventArgs e)
+    {
+        if (_liveJob is null || _liveDraft is null || LeadBox.SelectedItem is not RecordingLeadOption lead)
+            return;
+
+        await UpdateLiveReviewAsync(async () =>
+        {
+            _liveDraft = await _liveJob.SelectLeadAsync(_liveDraft, lead.Source, CancellationToken.None);
+            SetSuggestedReference(_liveDraft);
+            StatusText.Text = "Lead and pitch evidence updated on the existing timing map.";
+        });
+    }
+
+    private async void ReviewDrone_Click(object sender, RoutedEventArgs e)
+    {
+        if (_liveJob is null || _liveDraft is null || !TryReviewReference(out int sa, out double cents))
+            return;
+        await UpdateLiveReviewAsync(async () =>
+        {
+            CompositionScore withReference = RecordingPitchReference.ChangeSa(_liveDraft, sa) with { RecordingSaCents = cents };
+            _liveDraft = await _liveJob.ReviewDroneAsync(withReference, SplitDroneBox.IsChecked == true, CancellationToken.None);
+            StatusText.Text = _liveDraft.HasDrone ? "Moving bass and drone are ready to audition." : "The original bass stem is active.";
+        });
+    }
+
+    private async Task UpdateLiveReviewAsync(Func<Task> review)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        IsEnabled = false;
+        try
+        {
+            StopAudition();
+            await review();
+            ShowLiveReview();
+        }
+        catch (Exception error) when (IsLiveError(error))
+        {
+            StatusText.Text = error.Message;
+        }
+        finally
+        {
+            _busy = false;
+            IsEnabled = true;
+        }
+    }
+
+    private bool TryReviewReference(out int sa, out double cents)
+    {
+        sa = SaBox.SelectedIndex + 48;
+        if (RecordingReview.TryReadCents(LiveSaCents.Text, out cents) && SaBox.SelectedIndex >= 0)
+            return true;
+        StatusText.Text = "Choose a Sa and enter tuning from -50 to 50 cents.";
+        return false;
     }
 
     private async Task SaveLiveRecordingAsync()
     {
-        if (_liveJob is null || _liveDraft is null)
+        if (_liveJob is null || _liveDraft is null || LeadBox.SelectedItem is not RecordingLeadOption lead
+            || !TryReviewReference(out int sa, out double cents))
             return;
-
-        await PrepareScoreAsync(() =>
+        bool split = SplitDroneBox.IsChecked == true;
+        await PrepareScoreAsync(async () =>
         {
-            CompositionScore score = RecordingPitchReference.ChangeSa(_liveDraft, SaBox.SelectedIndex + 48);
-            return _liveJob.SaveAsync(_workFolder, score, CancellationToken.None);
+            CompositionScore draft = _liveDraft.LeadEvidence?.Source == lead.Source
+                ? _liveDraft : await _liveJob.SelectLeadAsync(_liveDraft, lead.Source, CancellationToken.None);
+            draft = RecordingPitchReference.ChangeSa(draft, sa) with { RecordingSaCents = cents };
+            _liveDraft = await _liveJob.ReviewDroneAsync(draft, split, CancellationToken.None);
+            return await _liveJob.SaveAsync(_workFolder, _liveDraft, CancellationToken.None);
         }, _flow.Source);
     }
 

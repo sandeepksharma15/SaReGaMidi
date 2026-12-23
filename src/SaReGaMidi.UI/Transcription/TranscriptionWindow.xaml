@@ -22,6 +22,8 @@
                               Click="Track_Click" VerticalAlignment="Center" />
                     <CheckBox x:Name="BassBox" Content="Bass" IsChecked="True" Margin="0,0,10,0"
                               Click="Track_Click" VerticalAlignment="Center" />
+                    <CheckBox x:Name="DroneBox" Content="Drone" IsChecked="True" Visibility="Collapsed"
+                              Margin="0,0,10,0" Click="Track_Click" VerticalAlignment="Center" />
                 </StackPanel>
             </StatusBarItem>
             <StatusBarItem>
@@ -95,6 +97,8 @@
                             <Label Content="Score offset (ms)" Target="{Binding ElementName=RecordingOffset}" Margin="0,6,0,0" />
                             <TextBox x:Name="RecordingOffset" Text="0" ToolTip="Positive values make the score sound earlier in Together mode."
                                      LostKeyboardFocus="RecordingMode_Changed" />
+                            <Label Content="Transpose score (semitones)" Target="{Binding ElementName=RecordingTranspose}" Margin="0,6,0,0" />
+                            <TextBox x:Name="RecordingTranspose" Text="0" LostKeyboardFocus="RecordingMode_Changed" />
                             <Separator Margin="0,12,0,8" />
                             <TextBlock x:Name="RecordingRegionText" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                             <Button Content="Edit timing at selection…" Click="EditRecordingTiming_Click"
@@ -220,7 +224,7 @@
                                             <ComboBox x:Name="AnalysisSa" MinWidth="100" SelectionChanged="AnalysisSa_Changed" />
                                             <Button x:Name="ApplyRecordingSaButton" Content="Use as recording Sa" Visibility="Collapsed"
                                                     Click="ApplyRecordingSa_Click" Margin="0,6,0,0"
-                                                    ToolTip="Update swara names while keeping the original sounding pitches." />
+                                                    ToolTip="Apply the selected note, octave and tuning. Preserve the score’s sounding pitches." />
                                         </StackPanel>
                                         <StackPanel Margin="0,0,0,12">
                                             <Label Content="{Binding ElementName=RareCutoff, Path=Value}"
@@ -230,6 +234,28 @@
                                                     AutomationProperties.Name="Rare note cutoff in percent" ValueChanged="RareCutoff_Changed" />
                                         </StackPanel>
                                     </WrapPanel>
+                                    <StackPanel x:Name="RecordingAnalysisPanel" Visibility="Collapsed" Margin="0,0,0,16">
+                                        <WrapPanel>
+                                            <StackPanel Margin="0,0,12,6">
+                                                <Label Content="Sa tuning (cents)" Target="{Binding ElementName=AnalysisSaCents}" />
+                                                <TextBox x:Name="AnalysisSaCents" Text="0" Width="94" HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                            <Button Content="Hear Sa" Click="HearEditorSa_Click" VerticalAlignment="Bottom" Margin="0,0,8,6" />
+                                        </WrapPanel>
+                                        <Label Content="Lead source" Target="{Binding ElementName=EditorLeadBox}" />
+                                        <WrapPanel>
+                                            <ComboBox x:Name="EditorLeadBox" DisplayMemberPath="Label" MinWidth="150" Margin="0,0,6,6" />
+                                            <Button Content="Replace melody from lead" Click="ReplaceEditorLead_Click" Margin="0,0,0,6" />
+                                        </WrapPanel>
+                                        <Button x:Name="AnalyzeSavedBass" Content="Analyze and save bass split" Visibility="Collapsed"
+                                                Click="AnalyzeSavedBass_Click" HorizontalAlignment="Left" Margin="0,0,0,6"
+                                                ToolTip="Uses the current recording Sa and the local bass stem." />
+                                        <TextBlock x:Name="AnalysisSaSuggestion" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="AnalysisContourCaption" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,2" />
+                                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                            <Canvas x:Name="AnalysisContour" Width="420" Height="90" />
+                                        </Viewbox>
+                                    </StackPanel>
                                     <TextBlock x:Name="AnalysisSummary" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
                                     <StackPanel x:Name="AnalysisResults" Margin="0,12,0,0" />
                                 </StackPanel>

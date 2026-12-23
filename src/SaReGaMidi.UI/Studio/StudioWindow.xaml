@@ -206,15 +206,44 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <Border x:Name="LiveParts" Visibility="Collapsed" Style="{StaticResource Card}" Padding="14" Margin="0,0,0,10">
+                        <StackPanel>
+                            <CheckBox x:Name="SplitDroneBox" Content="Separate a sustained drone from the bass" IsChecked="True" />
+                            <TextBlock x:Name="LiveDroneSummary" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,6" />
+                            <WrapPanel>
+                                <Button Content="Check bass and drone" Click="ReviewDrone_Click" Margin="0,0,6,6" />
+                                <Button Content="Bass stem" Tag="bass" Click="Audition_Click" Margin="0,0,6,6" />
+                                <Button x:Name="LiveMovingBass" Content="Moving bass" Tag="moving bass" Click="Audition_Click" Margin="0,0,6,6" />
+                                <Button x:Name="LiveDrone" Content="Drone" Tag="drone" Click="Audition_Click" Margin="0,0,6,6" />
+                                <Button Content="Drums" Tag="drums" Click="Audition_Click" Margin="0,0,6,6" />
+                                <Button Content="Vocals" Tag="vocals" Click="Audition_Click" Margin="0,0,6,6" />
+                                <Button Content="Other instruments" Tag="other" Click="Audition_Click" Margin="0,0,6,6" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                        <Border Style="{StaticResource Card}" Padding="14">
+                        <Border x:Name="LeadReviewCard" Style="{StaticResource Card}" Padding="14">
                             <StackPanel>
                                 <TextBlock Text="Pitch reference" Style="{StaticResource PanelHeading}" />
                                 <Label Content="Recording _Sa" Target="{Binding ElementName=SaBox}" />
                                 <ComboBox x:Name="SaBox" />
                                 <Label x:Name="LeadLabel" Content="_Lead source" Target="{Binding ElementName=LeadBox}" />
                                 <ComboBox x:Name="LeadBox" />
+                                <StackPanel x:Name="LiveLeadControls" Visibility="Collapsed" Margin="0,6,0,0">
+                                    <WrapPanel>
+                                        <Button Content="Audition lead" Click="AuditionLead_Click" Margin="0,0,6,6" />
+                                        <Button Content="Analyze lead" Click="AnalyzeLead_Click" Margin="0,0,6,6" />
+                                        <Button Content="Hear Sa" Click="HearReviewSa_Click" Margin="0,0,0,6" />
+                                    </WrapPanel>
+                                    <Label Content="Sa tuning (cents)" Target="{Binding ElementName=LiveSaCents}" />
+                                    <TextBox x:Name="LiveSaCents" Text="0" />
+                                    <TextBlock x:Name="LiveSaSuggestion" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,4" />
+                                    <TextBlock x:Name="LiveContourCaption" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,0">
+                                        <Canvas x:Name="LiveContour" Width="420" Height="76" />
+                                    </Viewbox>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         <Border x:Name="DemoRhythmControls" Grid.Column="2" Style="{StaticResource Card}" Padding="14">

@@ -39,6 +39,7 @@ public partial class TranscriptionWindow
     private double _lastAudioPosition;
     private int _audioRun;
     private int _midiCutoff;
+    private int _midiTranspose;
     private bool _updatingSeek;
     private bool _seeking;
     private bool _resumeAfterSeek;
@@ -168,6 +169,7 @@ public partial class TranscriptionWindow
 
         bool useSource = RecordingMode.SelectedIndex != 0;
         bool useMidi = RecordingMode.SelectedIndex != 1;
+        _editorSaTone.Dispose();
         _scoreOffset = 0;
         if (RecordingMode.SelectedIndex == 2)
         {
@@ -182,14 +184,17 @@ public partial class TranscriptionWindow
         SetRecordingPosition(_playFrom);
         if (useMidi)
         {
+            if (!int.TryParse(RecordingTranspose.Text, out int transpose) || transpose is < -12 or > 12)
+                throw new InvalidDataException("Enter a score transposition from -12 to 12 semitones.");
             int cutoff = (int)RareCutoff.Value;
-            if (_recordingMidi is null || cutoff != _midiCutoff)
+            if (_recordingMidi is null || cutoff != _midiCutoff || transpose != _midiTranspose)
             {
                 CompositionScore score = BuildScore();
                 ScorePass whole = new("Whole recording", 0, timing.MaatraCount);
                 _recordingMidi = new RecordingMidiPlayback(MidiScoreExport.Render(score, whole,
-                    score.RecordingSa!.Value, _tempo, rareCutoff: cutoff, sourceTiming: timing, auditionUnclearAsRests: true));
+                    score.RecordingSa!.Value + transpose, _tempo, rareCutoff: cutoff, sourceTiming: timing, auditionUnclearAsRests: true));
                 _midiCutoff = cutoff;
+                _midiTranspose = transpose;
             }
 
             if (MidiOut.NumberOfDevices == 0)
@@ -271,6 +276,7 @@ public partial class TranscriptionWindow
         try
         {
             audio?.Dispose();
+            _editorSaTone.Dispose();
         }
         finally
         {
@@ -421,6 +427,7 @@ public partial class TranscriptionWindow
             _updatingSeek = false;
         }
         RecordingTimeText.Text = $"{_recordingPosition:0.00} / {maximum:0.00} s";
+        RefreshLeadContour();
 
         double cursor = _recordingPosition + (RecordingMode.SelectedIndex == 2 ? _scoreOffset : 0);
         if (cursor < timing.StartSeconds || cursor >= timing.EndSeconds)

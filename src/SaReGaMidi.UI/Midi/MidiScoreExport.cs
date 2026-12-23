@@ -30,6 +30,12 @@ internal static class MidiScoreExport
         IList<MidiEvent> drums = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
         IList<MidiEvent> chords = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
         IList<MidiEvent> bass = includeAccompaniment || hasStemTracks ? file.AddTrack() : [];
+        IList<MidiEvent> drone = hasStemTracks && score.HasDrone ? file.AddTrack() : [];
+        if (hasStemTracks && score.HasDrone)
+        {
+            drone.Add(new TextEvent("Drone", MetaEventType.SequenceTrackName, 0));
+            drone.Add(new PatchChangeEvent(0, 4, 104)); // GM sitar, used as a plucked-string guide.
+        }
         bass.Add(new TextEvent("Bass", MetaEventType.SequenceTrackName, 0));
         chords.Add(new TextEvent(hasStemTracks ? "Other instruments" : "Chords", MetaEventType.SequenceTrackName, 0));
         melody.Add(new TextEvent("Melody", MetaEventType.SequenceTrackName, 0));
@@ -163,11 +169,13 @@ internal static class MidiScoreExport
         }
         WriteMelody(melody, notes);
         if (hasStemTracks)
-            WriteRecordingStems(score, passage, sa - score.RecordingSa!.Value, drums, bass, chords);
+            WriteRecordingStems(score, passage, sa - score.RecordingSa!.Value, drums, bass, chords, drone);
         melody.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         drums.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         chords.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         bass.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
+        if (hasStemTracks && score.HasDrone)
+            drone.Add(new MetaEvent(MetaEventType.EndTrack, 0, elapsed * Resolution));
         using MemoryStream output = new();
         MidiFile.Export(output, file);
         return output.ToArray();
@@ -204,7 +212,7 @@ internal static class MidiScoreExport
     }
 
     private static void WriteRecordingStems(CompositionScore score, ScorePass passage, int transpose,
-        IList<MidiEvent> drums, IList<MidiEvent> bass, IList<MidiEvent> other)
+        IList<MidiEvent> drums, IList<MidiEvent> bass, IList<MidiEvent> other, IList<MidiEvent> drone)
     {
         bass.Add(new PatchChangeEvent(0, 3, 32));
         other.Add(new PatchChangeEvent(0, 2, 0));
@@ -219,6 +227,9 @@ internal static class MidiScoreExport
             long maatraStart = index++ * (long)Resolution;
             foreach (RecordingStemNote note in maatra.StemNotes ?? [])
             {
+                if (note.Stem == RecordingStem.Other && score.LeadEvidence?.Source == RecordingLead.Other)
+                    continue; // The instrumental lead already occupies the melody track.
+
                 long onset = maatraStart + note.Offset * (long)ticksPerUnit;
                 long start = Math.Max(excerptStart, onset);
                 long end = Math.Min(excerptEnd, onset + note.Length * (long)ticksPerUnit);
@@ -228,7 +239,7 @@ internal static class MidiScoreExport
                 (IList<MidiEvent> track, int channel) = note.Stem switch
                 {
                     RecordingStem.Drums => (drums, 10),
-                    RecordingStem.Bass => (bass, 3),
+                    RecordingStem.Bass => note.IsDrone ? (drone, 4) : (bass, 3),
                     RecordingStem.Other => (other, 2),
                     _ => throw new InvalidDataException("The score contains an invalid accompaniment stem.")
                 };

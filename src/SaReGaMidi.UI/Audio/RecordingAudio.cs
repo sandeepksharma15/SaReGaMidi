@@ -35,4 +35,25 @@ internal static class RecordingAudio
         }
         return samples.ToArray();
     }
+    internal static void WriteStem(string path, float[] samples, CancellationToken token)
+    {
+        string temporary = path + ".part";
+        try
+        {
+            using (WaveFileWriter writer = new(temporary, WaveFormat.CreateIeeeFloatWaveFormat(DemucsSeparation.SampleRate, 1)))
+            {
+                for (int offset = 0; offset < samples.Length; offset += 8192)
+                {
+                    token.ThrowIfCancellationRequested();
+                    writer.WriteSamples(samples, offset, Math.Min(8192, samples.Length - offset));
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, path);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
 }

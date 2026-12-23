@@ -56,9 +56,11 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
         return null;
     }
 
-    internal async Task BackupBeforeRegenerationAsync(CompositionScore? pending)
+    internal Task BackupBeforeRegenerationAsync(CompositionScore? pending) => BackupAsync("ocr", pending);
+
+    internal async Task BackupAsync(string reason, CompositionScore? pending)
     {
-        string id = $"before-ocr-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
+        string id = $"before-{reason}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
         string folder = Path.Combine(folderPath, "revisions", id);
         if (File.Exists(_path))
         {
@@ -106,6 +108,16 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
         if (score.RecordingSa is < 48 or > 83 || score.RecordingTempo is < 20 or > 400
             || (score.HasRecordingStems && (score.RecordingSa is null || pageCount != 0)))
             throw new InvalidDataException("The recording score has an invalid Sa or tempo.");
+        bool hasRecordingRoles = score.LeadEvidence is not null || score.RecordingSaCents.HasValue || score.HasDrone;
+        if ((hasRecordingRoles && (score.RecordingSa is null || pageCount != 0))
+            || (score.HasDrone && !score.HasRecordingStems)
+            || (score.DroneRevision.HasValue && (!score.HasDrone || score.DroneRevision == Guid.Empty))
+            || (score.RecordingSaCents is double cents && (!double.IsFinite(cents) || Math.Abs(cents) > 50)))
+            throw new InvalidDataException("The recording's lead, tuning or drone settings are invalid.");
+        if (score.LeadEvidence is { } lead && (!Enum.IsDefined(lead.Source)
+            || lead.SuggestedSa is < 48 or > 83 || lead.Cents is double tuning && (!double.IsFinite(tuning) || Math.Abs(tuning) > 50)
+            || lead.Contour is null || lead.Contour.Any(pitch => !float.IsFinite(pitch) || pitch is < 0 or > 127)))
+            throw new InvalidDataException("The saved lead pitch evidence is invalid.");
 
         foreach (ScoreSection section in score.Sections)
         {
@@ -129,6 +141,7 @@ internal sealed class ScoreFile(string folderPath, int pageCount)
 
                 if (maatra.StemNotes is { Count: > 0 } stemNotes && (!score.HasRecordingStems || stemNotes.Any(note =>
                     note.Stem is not (RecordingStem.Bass or RecordingStem.Drums or RecordingStem.Other)
+                    || note.IsDrone && (!score.HasDrone || note.Stem != RecordingStem.Bass)
                     || note.Note is < 0 or > 127 || note.Velocity is < 1 or > 127
                     || note.Offset is < 0 or >= RecordingStemNote.UnitsPerMaatra || note.Length <= 0)))
                     throw new InvalidDataException("The score contains an invalid recording stem note.");

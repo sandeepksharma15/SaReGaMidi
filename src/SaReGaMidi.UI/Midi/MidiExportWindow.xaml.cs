@@ -17,8 +17,11 @@ public partial class MidiExportWindow : Window
             HarmonyLabel.Visibility = Visibility.Collapsed;
             HarmonyBox.Visibility = Visibility.Collapsed;
             HarmonyDescription.Visibility = Visibility.Collapsed;
-            TrackDescription.Text = score.HasRecordingStems
-                ? "Recording MIDI contains separate Melody, Drums, Bass and Other Instruments tracks."
+            SaPurposeLabel.Content = "Transpose score to Madhya _Sa";
+            TrackDescription.Text = score.HasDrone
+                ? "Recording MIDI contains separate Melody, Drums, Other Instruments, Bass and Drone tracks."
+                : score.HasRecordingStems
+                    ? "Recording MIDI contains separate Melody, Drums, Bass and Other Instruments tracks."
                 : "Each maatra occupies one quarter note. Recording MIDI contains the melody track.";
             if (RecordingTimingMap.HasExplicitTiming(score))
             {

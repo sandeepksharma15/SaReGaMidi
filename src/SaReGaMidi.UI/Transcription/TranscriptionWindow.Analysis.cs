@@ -1,24 +1,50 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using SaReGaMidi.Music;
+using SaReGaMidi.Music.Audio;
 using SaReGaMidi.Music.Score;
 
 namespace SaReGaMidi.UI;
 
 public partial class TranscriptionWindow
 {
+    private readonly SaReferencePlayback _editorSaTone = new();
+
     private void AnalysisSa_Changed(object sender, SelectionChangedEventArgs e) => RefreshAnalysis();
+
+    private bool TryEditorSa(out int sa, out double cents)
+    {
+        sa = AnalysisSa.SelectedIndex + 48;
+        if (RecordingReview.TryReadCents(AnalysisSaCents.Text, out cents) && AnalysisSa.SelectedIndex >= 0)
+            return true;
+        StatusText.Text = "Choose a Sa and enter tuning from -50 to 50 cents.";
+        return false;
+    }
+
+    private void HearEditorSa_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryEditorSa(out int sa, out double cents))
+            return;
+        RunRecordingAction(() =>
+        {
+            StopRecording();
+            _editorSaTone.Play(sa, cents);
+            StatusText.Text = "Playing the local Sa reference tone.";
+        });
+    }
 
     private void ApplyRecordingSa_Click(object sender, RoutedEventArgs e)
     {
-        if (_recordingSa is not int previous || AnalysisSa.SelectedIndex < 0 || !CommitGrid())
+        if (_recordingSa is not int previous || !CommitGrid() || !TryEditorSa(out int sa, out double cents))
             return;
 
-        int sa = AnalysisSa.SelectedIndex + 48;
-        if (sa == previous)
+        if (sa == previous && _recordingSaCents == cents)
             return;
         try
         {
@@ -31,8 +57,8 @@ public partial class TranscriptionWindow
 
             _recordingSa = sa;
             _sa = sa;
-            _dirty = true;
-            _playbackCancellation?.Cancel();
+            _recordingSaCents = cents;
+            MarkEdited();
             UpdateBeats();
             StatusText.Text = $"Recording Sa set to {WesternNoteNames.Format(sa)}. Save to keep the revised notation.";
         }
@@ -42,6 +68,104 @@ public partial class TranscriptionWindow
         }
     }
 
+    private async void ReplaceEditorLead_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_canEdit || _workspace.RecordingPath is not string original || !CommitGrid()
+            || EditorLeadBox.SelectedItem is not RecordingLeadOption lead)
+            return;
+
+        _busy = true;
+        UpdateActions();
+        try
+        {
+            StopRecording();
+            CompositionScore current = BuildScore();
+            string path = RecordingAnalysisJob.ResolveLeadPath(original, lead.Source);
+            StatusText.Text = "Transcribing the selected lead against the saved timing…";
+            CompositionScore updated = await Task.Run(() =>
+            {
+                float[] audio = RecordingAudio.Decode(path, RecordingTranscription.SampleRate, 1, 30, CancellationToken.None);
+                return RecordingTranscription.ReplaceLead(current, audio, lead.Source, legacyDuration: _sourceDuration);
+            });
+            await _scoreFile.BackupAsync("lead", current);
+            InvalidateRecordingTiming();
+            int selection = MaatraGrid.SelectedIndex;
+            DisplayScore(updated, restoreReferenceLayout: false);
+            MaatraGrid.SelectedIndex = Math.Clamp(selection, 0, _rows.Count - 1);
+            _dirty = true;
+            RefreshAnalysis();
+            StatusText.Text = "Melody updated. The previous score is in revisions. Save to keep the new lead.";
+        }
+        catch (Exception exception) when (IsRecordingError(exception))
+        {
+            StatusText.Text = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+            UpdateActions();
+        }
+    }
+
+    private async void AnalyzeSavedBass_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_canEdit || _workspace.RecordingPath is not string original || !CommitGrid())
+            return;
+
+        string source = Path.GetDirectoryName(original)!;
+        Guid revision = Guid.NewGuid();
+        string folder = RecordingBassSplit.AudioFolder(source, revision);
+        bool saved = false;
+        _busy = true;
+        UpdateActions();
+        try
+        {
+            StopRecording();
+            CompositionScore current = BuildScore();
+            StatusText.Text = "Checking the local bass for a sustained drone…";
+            string bass = Path.Combine(source, "bass.wav");
+            CompositionScore? split = await Task.Run(() =>
+                RecordingBassSplit.Create(current, bass, folder, RecordingAudio.Decode, CancellationToken.None));
+            if (split is null)
+            {
+                StatusText.Text = "No stable Sa or Pa component was found in this bass stem.";
+                return;
+            }
+
+            split = split with { DroneRevision = revision };
+            await _scoreFile.BackupAsync("drone", current);
+            await _scoreFile.SaveAsync(split);
+            saved = true;
+            InvalidateRecordingTiming();
+            int selection = MaatraGrid.SelectedIndex;
+            DisplayScore(split, restoreReferenceLayout: false);
+            MaatraGrid.SelectedIndex = Math.Clamp(selection, 0, _rows.Count - 1);
+            _dirty = false;
+            Saved = true;
+            StatusText.Text = "Moving bass and drone saved. Audition them from the source track list.";
+        }
+        catch (Exception exception) when (IsRecordingError(exception))
+        {
+            StatusText.Text = exception.Message;
+        }
+        finally
+        {
+            if (!saved)
+                RecordingBassSplit.Discard(folder);
+            _busy = false;
+            UpdateActions();
+        }
+    }
+
+    private void RefreshLeadContour()
+    {
+        if (_workspace.RecordingPath is null || ScoreTabs?.SelectedIndex != 2 || AnalysisContour is null)
+            return;
+        AnalysisSaSuggestion.Text = RecordingReview.Suggestion(_leadEvidence);
+        RecordingReview.DrawContour(AnalysisContour, AnalysisContourCaption, _leadEvidence,
+            _recordingPosition > 0 ? _recordingPosition : null);
+    }
+
     private void RareCutoff_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) => RefreshAnalysis();
 
     private void RefreshAnalysis()
@@ -49,6 +173,7 @@ public partial class TranscriptionWindow
         if (ScoreTabs?.SelectedIndex != 2 || AnalysisResults is null || AnalysisSa.SelectedIndex < 0)
             return;
 
+        RefreshLeadContour();
         AnalysisResults.Children.Clear();
         IReadOnlyList<SwaraUsage> usage;
         try

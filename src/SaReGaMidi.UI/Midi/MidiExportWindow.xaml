@@ -6,7 +6,7 @@
     <StackPanel Margin="24">
         <Label Content="_Passage" Target="{Binding ElementName=PassageBox}" />
         <ComboBox x:Name="PassageBox" DisplayMemberPath="Name" Margin="0,0,0,12" />
-        <Label Content="Madhya _Sa" Target="{Binding ElementName=SaBox}" />
+        <Label x:Name="SaPurposeLabel" Content="Madhya _Sa" Target="{Binding ElementName=SaBox}" />
         <ComboBox x:Name="SaBox" Margin="0,0,0,12" />
         <Label x:Name="TempoLabel" Content="_Tempo (maatras per minute)" Target="{Binding ElementName=TempoBox}" />
         <TextBox x:Name="TempoBox" Text="90" Padding="6" />

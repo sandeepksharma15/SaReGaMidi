@@ -412,6 +412,11 @@ public partial class StudioWindow : Window
     {
         if (sender is not Button { Tag: string sample })
             return;
+        AuditionSample(sample);
+    }
+
+    private void AuditionSample(string sample)
+    {
         if (_demo && sample == "source")
             sample = SoloChoice.IsChecked == true ? "solo" : "mix";
 
@@ -443,6 +448,7 @@ public partial class StudioWindow : Window
     {
         _audition.Close();
         _auditionPath = null;
+        _reviewSaTone.Dispose();
     }
 
     private void Workspace_Click(object sender, RoutedEventArgs e) => Navigate(StudioScreen.Workspace);

@@ -137,8 +137,9 @@ public partial class TranscriptionWindow
         MidiAudition? audition = _audition ?? _recordingAudition;
         audition?.SetAudible(1, MelodyBox.IsChecked == true);
         audition?.SetAudible(10, ThekaBox.IsChecked == true);
-        audition?.SetAudible(2, ChordsBox.IsChecked == true);
+        audition?.SetAudible(2, ChordsBox.IsEnabled && ChordsBox.IsChecked == true);
         audition?.SetAudible(3, BassBox.IsChecked == true);
+        audition?.SetAudible(4, DroneBox.IsChecked == true);
     }
 
     protected override void OnClosed(EventArgs e)
