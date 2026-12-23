@@ -73,11 +73,34 @@ internal static partial class OfflinePackageVerification
         Require(score.TaalName == taal.Name && cells.Any(cell => cell.Lyrics.Any(char.IsLetter)),
             "The reopened draft lost its taal or contained no lyrics.");
 
+        int unclear = cells.Sum(cell => cell.Swaras.Count(note => note.Kind == SwaraEventKind.Unclear));
+        if (unclear > 0)
+        {
+            // The editor requires a decision for each unclear swara before exporting MIDI.
+            // Mark it as a rest in the test copy so no unverified pitch is introduced.
+            CompositionScore reviewed = score with
+            {
+                Sections = score.Sections.Select(section => section with
+                {
+                    Maatras = section.Maatras.Select(cell => cell.Swaras.Any(note => note.Kind == SwaraEventKind.Unclear)
+                        ? cell with
+                        {
+                            Swaras = cell.Swaras.Select(note => note.Kind == SwaraEventKind.Unclear
+                                ? new SwaraEvent(SwaraEventKind.Silence, null, note.Duration) : note).ToArray()
+                        }
+                        : cell).ToArray()
+                }).ToArray()
+            };
+            await new ScoreFile(reopened.FolderPath, reopened.Pages.Count).SaveAsync(reviewed);
+            score = await LoadScoreAsync(CompositionWorkspace.Open(reopened.FolderPath));
+            Require(ScoreFile.CaptureRevision(score).Id == ScoreFile.CaptureRevision(reviewed).Id,
+                "The reviewed scan did not reopen at its saved revision.");
+        }
         (MidiFile midi, int pdfPages) = await VerifyFixtureExportsAsync(reopened, score);
         CheckMidiParts(midi, ("Melody", 1, true), ($"Theka - {taal.Name}", 10, true),
             ("Chords", 2, true), ("Bass", 3, true));
         return $"{pages.Length} ordered source pages; {cells.Length} maatras; {recognized!.ReviewCount} OCR review flags; " +
-            $"{pdfPages} PDF pages; four active MIDI parts";
+            $"{unclear} unclear swaras marked as rests for export; {pdfPages} PDF pages; four active MIDI parts";
     }
 
     private static async Task<string> VerifyRecordingFixtureAsync(string folder, string models, string path, RecordingLead lead)
